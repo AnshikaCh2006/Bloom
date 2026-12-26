@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { BloomLogo } from "@/components/BloomLogo";
 import { createClient } from "@/lib/supabase/client";
 
@@ -18,6 +18,7 @@ export default function ResetPasswordPage() {
 
   const handleReset = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setErrorMessage(null);
 
     if (password.length < 6) {
@@ -141,8 +142,11 @@ export default function ResetPasswordPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full h-12 rounded-[14px] bg-[#7547F5] text-white text-[19px] font-bold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60"
+            className="w-full h-12 rounded-[14px] bg-[#7547F5] text-white text-[19px] font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
+            {submitting && (
+              <Loader2 className="w-[18px] h-[18px] animate-spin" strokeWidth={2.4} />
+            )}
             {submitting ? "Updating password..." : "Update Password"}
           </button>
 

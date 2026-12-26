@@ -3,9 +3,10 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { BloomLogo } from "@/components/BloomLogo";
 import { createClient } from "@/lib/supabase/client";
+import { startGoogleOAuth } from "@/lib/capacitor/nativeAuth";
 
 const ERROR_MESSAGES: Record<string, string> = {
   access_denied: "Google sign-in was cancelled or denied. Please try again.",
@@ -73,6 +74,20 @@ function GoogleIcon() {
   );
 }
 
+function formatLoginError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("email not confirmed")) {
+    return "This account was previously registered before email confirmation was disabled. Confirm it in Supabase Dashboard → Authentication → Users, then sign in again.";
+  }
+  if (lower.includes("invalid login credentials")) {
+    return "Incorrect email address or password. Please try again.";
+  }
+  if (lower.includes("rate limit") || lower.includes("too many requests")) {
+    return "Too many sign-in attempts. Please wait a moment and try again.";
+  }
+  return message;
+}
+
 function LoginCard() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -93,6 +108,7 @@ function LoginCard() {
 
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || googleLoading) return;
     setErrorMessage(null);
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
@@ -108,7 +124,7 @@ function LoginCard() {
         password,
       });
       if (error) {
-        setErrorMessage(error.message);
+        setErrorMessage(formatLoginError(error.message));
         setSubmitting(false);
         return;
       }
@@ -121,23 +137,15 @@ function LoginCard() {
   };
 
   const handleGoogleContinue = async () => {
+    if (googleLoading || submitting) return;
     setErrorMessage(null);
     setGoogleLoading(true);
     try {
-      const supabase = createClient();
-      const redirectTo = `${window.location.origin}/auth/callback`;
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo,
-          queryParams: {
-            access_type: "offline",
-            prompt: "select_account",
-          },
-        },
+      const { error } = await startGoogleOAuth({
+        onBrowserClosed: () => setGoogleLoading(false),
       });
       if (error) {
-        setErrorMessage(error.message);
+        setErrorMessage(formatLoginError(error));
         setGoogleLoading(false);
       }
     } catch {
@@ -230,8 +238,11 @@ function LoginCard() {
         <button
           type="submit"
           disabled={submitting || googleLoading}
-          className="w-full h-12 rounded-[14px] bg-[#7547F5] text-white text-[19px] font-bold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+          className="w-full h-12 rounded-[14px] bg-[#7547F5] text-white text-[19px] font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
         >
+          {submitting && (
+            <Loader2 className="w-[18px] h-[18px] animate-spin" strokeWidth={2.4} />
+          )}
           {submitting ? "Signing in..." : "Sign In"}
         </button>
       </form>
@@ -251,7 +262,11 @@ function LoginCard() {
         disabled={googleLoading || submitting}
         className="w-full h-12 rounded-[14px] border-2 border-[#EAE7F2] bg-white px-5 text-[19px] font-bold text-[#14121d] inline-flex items-center justify-center gap-3 hover:border-[#7547F5] hover:bg-[#F9F7FF] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
       >
-        <GoogleIcon />
+        {googleLoading ? (
+          <Loader2 className="w-[19px] h-[19px] animate-spin text-[#7547F5]" strokeWidth={2.4} />
+        ) : (
+          <GoogleIcon />
+        )}
         {googleLoading ? "Connecting to Google..." : "Continue with Google"}
       </button>
 

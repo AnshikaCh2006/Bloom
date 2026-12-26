@@ -3,9 +3,10 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { BloomLogo } from "@/components/BloomLogo";
 import { createClient } from "@/lib/supabase/client";
+import { startGoogleOAuth } from "@/lib/capacitor/nativeAuth";
 
 function GoogleIcon() {
   return (
@@ -36,6 +37,26 @@ function GoogleIcon() {
   );
 }
 
+function formatAuthError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes("email not confirmed")) {
+    return "This account was created before instant sign-up was enabled and is still unconfirmed. Confirm the user in Supabase Dashboard → Authentication → Users, or sign up with a different email.";
+  }
+  if (lower.includes("already registered") || lower.includes("already exists")) {
+    return "An account with this email already exists. Try signing in instead, or use Forgot Password if needed.";
+  }
+  if (lower.includes("rate limit") || lower.includes("too many requests")) {
+    return "Too many attempts right now. Please wait a moment and try again.";
+  }
+  if (lower.includes("invalid email")) {
+    return "Please enter a valid email address.";
+  }
+  if (lower.includes("password")) {
+    return message;
+  }
+  return message;
+}
+
 export default function SignUpPage() {
   const router = useRouter();
   const [fullName, setFullName] = useState("");
@@ -47,10 +68,10 @@ export default function SignUpPage() {
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [verificationSent, setVerificationSent] = useState(false);
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || googleLoading) return;
     setErrorMessage(null);
 
     const cleanName = fullName.trim();
@@ -80,7 +101,6 @@ export default function SignUpPage() {
         email: cleanEmail,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
           data: {
             full_name: cleanName,
           },
@@ -88,14 +108,26 @@ export default function SignUpPage() {
       });
 
       if (error) {
-        setErrorMessage(error.message);
+        setErrorMessage(formatAuthError(error.message));
         setSubmitting(false);
         return;
       }
 
-      // If email confirmation is enabled, Supabase returns no active session yet
-      if (!data.session) {
-        setVerificationSent(true);
+      // If Supabase returned an active session immediately, go straight to Dashboard
+      if (data.session) {
+        router.push("/");
+        router.refresh();
+        return;
+      }
+
+      // Otherwise sign in immediately (handles seamless transition with Confirm email OFF)
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+
+      if (signInError) {
+        setErrorMessage(formatAuthError(signInError.message));
         setSubmitting(false);
         return;
       }
@@ -109,22 +141,15 @@ export default function SignUpPage() {
   };
 
   const handleGoogleContinue = async () => {
+    if (googleLoading || submitting) return;
     setErrorMessage(null);
     setGoogleLoading(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
-          queryParams: {
-            access_type: "offline",
-            prompt: "select_account",
-          },
-        },
+      const { error } = await startGoogleOAuth({
+        onBrowserClosed: () => setGoogleLoading(false),
       });
       if (error) {
-        setErrorMessage(error.message);
+        setErrorMessage(formatAuthError(error));
         setGoogleLoading(false);
       }
     } catch {
@@ -148,182 +173,168 @@ export default function SignUpPage() {
           </div>
         </div>
 
-        {verificationSent ? (
-          <div className="space-y-5 text-center py-2">
-            <div className="w-12 h-12 rounded-full bg-[#F6FCEE] border-2 border-[#DCF0B4] flex items-center justify-center mx-auto">
-              <CheckCircle2 className="w-6 h-6 text-[#5A8500]" strokeWidth={2.2} />
-            </div>
-            <div className="space-y-1.5">
-              <h2 className="text-[24px] font-bold text-[#14121d]">
-                Check your email
-              </h2>
-              <p className="text-[17px] font-normal text-[#656077] leading-snug">
-                We sent a verification link to{" "}
-                <strong className="text-[#14121d]">{email.trim()}</strong>. Click it to activate your workspace.
-              </p>
-            </div>
-            <Link
-              href="/login"
-              className="w-full h-12 rounded-[14px] bg-[#7547F5] text-white text-[19px] font-bold inline-flex items-center justify-center hover:opacity-90 transition-opacity"
+        <form onSubmit={handleSignUp} className="space-y-3.5">
+          <div className="space-y-1">
+            <label
+              htmlFor="signup-name"
+              className="block text-[17px] font-bold text-[#14121d]"
             >
-              Back to Sign In
-            </Link>
+              Full Name
+            </label>
+            <input
+              id="signup-name"
+              type="text"
+              autoComplete="name"
+              required
+              disabled={submitting || googleLoading}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              placeholder="Your full name"
+              className="w-full h-11 rounded-[14px] border border-[#EAE7F2] bg-white px-4 text-[18px] font-medium text-[#14121d] placeholder:text-[#9892AC] focus:border-[#7547F5] focus:outline-none disabled:opacity-60"
+            />
           </div>
-        ) : (
-          <>
-            <form onSubmit={handleSignUp} className="space-y-3.5">
-              <div className="space-y-1">
-                <label
-                  htmlFor="signup-name"
-                  className="block text-[17px] font-bold text-[#14121d]"
-                >
-                  Full Name
-                </label>
-                <input
-                  id="signup-name"
-                  type="text"
-                  autoComplete="name"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Your full name"
-                  className="w-full h-11 rounded-[14px] border border-[#EAE7F2] bg-white px-4 text-[18px] font-medium text-[#14121d] placeholder:text-[#9892AC] focus:border-[#7547F5] focus:outline-none"
-                />
-              </div>
 
-              <div className="space-y-1">
-                <label
-                  htmlFor="signup-email"
-                  className="block text-[17px] font-bold text-[#14121d]"
-                >
-                  Email Address
-                </label>
-                <input
-                  id="signup-email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full h-11 rounded-[14px] border border-[#EAE7F2] bg-white px-4 text-[18px] font-medium text-[#14121d] placeholder:text-[#9892AC] focus:border-[#7547F5] focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="signup-password"
-                  className="block text-[17px] font-bold text-[#14121d]"
-                >
-                  Password
-                </label>
-                <div className="relative">
-                  <input
-                    id="signup-password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="new-password"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="At least 6 characters"
-                    className="w-full h-11 rounded-[14px] border border-[#EAE7F2] bg-white pl-4 pr-11 text-[18px] font-medium text-[#14121d] placeholder:text-[#9892AC] focus:border-[#7547F5] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-[8px] text-[#656077] hover:text-[#14121d] cursor-pointer"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="w-[18px] h-[18px]" strokeWidth={2} />
-                    ) : (
-                      <Eye className="w-[18px] h-[18px]" strokeWidth={2} />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="signup-confirm-password"
-                  className="block text-[17px] font-bold text-[#14121d]"
-                >
-                  Confirm Password
-                </label>
-                <div className="relative">
-                  <input
-                    id="signup-confirm-password"
-                    type={showConfirmPassword ? "text" : "password"}
-                    autoComplete="new-password"
-                    required
-                    minLength={6}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter your password"
-                    className="w-full h-11 rounded-[14px] border border-[#EAE7F2] bg-white pl-4 pr-11 text-[18px] font-medium text-[#14121d] placeholder:text-[#9892AC] focus:border-[#7547F5] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword((prev) => !prev)}
-                    aria-label={
-                      showConfirmPassword ? "Hide password" : "Show password"
-                    }
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-[8px] text-[#656077] hover:text-[#14121d] cursor-pointer"
-                  >
-                    {showConfirmPassword ? (
-                      <EyeOff className="w-[18px] h-[18px]" strokeWidth={2} />
-                    ) : (
-                      <Eye className="w-[18px] h-[18px]" strokeWidth={2} />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {errorMessage && (
-                <p className="rounded-[12px] border border-[#FFD1C7] bg-[#FFF2EF] px-3.5 py-2.5 text-[16px] font-semibold leading-snug text-[#B93218] break-words">
-                  {errorMessage}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={submitting || googleLoading}
-                className="w-full h-12 rounded-[14px] bg-[#7547F5] text-white text-[19px] font-bold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed mt-1"
-              >
-                {submitting ? "Creating account..." : "Sign Up"}
-              </button>
-            </form>
-
-            <div className="flex items-center gap-3">
-              <div className="flex-1 h-px bg-[#EAE7F2]" />
-              <span className="text-[14px] font-bold tracking-wider text-[#8C869E]">
-                OR
-              </span>
-              <div className="flex-1 h-px bg-[#EAE7F2]" />
-            </div>
-
-            <button
-              type="button"
-              onClick={handleGoogleContinue}
-              disabled={googleLoading || submitting}
-              className="w-full h-12 rounded-[14px] border-2 border-[#EAE7F2] bg-white px-5 text-[19px] font-bold text-[#14121d] inline-flex items-center justify-center gap-3 hover:border-[#7547F5] hover:bg-[#F9F7FF] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+          <div className="space-y-1">
+            <label
+              htmlFor="signup-email"
+              className="block text-[17px] font-bold text-[#14121d]"
             >
-              <GoogleIcon />
-              {googleLoading ? "Connecting to Google..." : "Continue with Google"}
-            </button>
+              Email Address
+            </label>
+            <input
+              id="signup-email"
+              type="email"
+              autoComplete="email"
+              required
+              disabled={submitting || googleLoading}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="w-full h-11 rounded-[14px] border border-[#EAE7F2] bg-white px-4 text-[18px] font-medium text-[#14121d] placeholder:text-[#9892AC] focus:border-[#7547F5] focus:outline-none disabled:opacity-60"
+            />
+          </div>
 
-            <p className="text-center text-[17px] font-normal text-[#656077]">
-              Already have an account?{" "}
-              <Link
-                href="/login"
-                className="font-bold text-[#7547F5] hover:underline"
+          <div className="space-y-1">
+            <label
+              htmlFor="signup-password"
+              className="block text-[17px] font-bold text-[#14121d]"
+            >
+              Password
+            </label>
+            <div className="relative">
+              <input
+                id="signup-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                required
+                minLength={6}
+                disabled={submitting || googleLoading}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="At least 6 characters"
+                className="w-full h-11 rounded-[14px] border border-[#EAE7F2] bg-white pl-4 pr-11 text-[18px] font-medium text-[#14121d] placeholder:text-[#9892AC] focus:border-[#7547F5] focus:outline-none disabled:opacity-60"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-[8px] text-[#656077] hover:text-[#14121d] cursor-pointer"
               >
-                Sign In
-              </Link>
+                {showPassword ? (
+                  <EyeOff className="w-[18px] h-[18px]" strokeWidth={2} />
+                ) : (
+                  <Eye className="w-[18px] h-[18px]" strokeWidth={2} />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="signup-confirm-password"
+              className="block text-[17px] font-bold text-[#14121d]"
+            >
+              Confirm Password
+            </label>
+            <div className="relative">
+              <input
+                id="signup-confirm-password"
+                type={showConfirmPassword ? "text" : "password"}
+                autoComplete="new-password"
+                required
+                minLength={6}
+                disabled={submitting || googleLoading}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter your password"
+                className="w-full h-11 rounded-[14px] border border-[#EAE7F2] bg-white pl-4 pr-11 text-[18px] font-medium text-[#14121d] placeholder:text-[#9892AC] focus:border-[#7547F5] focus:outline-none disabled:opacity-60"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((prev) => !prev)}
+                aria-label={
+                  showConfirmPassword ? "Hide password" : "Show password"
+                }
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-[8px] text-[#656077] hover:text-[#14121d] cursor-pointer"
+              >
+                {showConfirmPassword ? (
+                  <EyeOff className="w-[18px] h-[18px]" strokeWidth={2} />
+                ) : (
+                  <Eye className="w-[18px] h-[18px]" strokeWidth={2} />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {errorMessage && (
+            <p className="rounded-[12px] border border-[#FFD1C7] bg-[#FFF2EF] px-3.5 py-2.5 text-[16px] font-semibold leading-snug text-[#B93218] break-words">
+              {errorMessage}
             </p>
-          </>
-        )}
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting || googleLoading}
+            className="w-full h-12 rounded-[14px] bg-[#7547F5] text-white text-[19px] font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed mt-1"
+          >
+            {submitting && (
+              <Loader2 className="w-[18px] h-[18px] animate-spin" strokeWidth={2.4} />
+            )}
+            {submitting ? "Creating account..." : "Sign Up"}
+          </button>
+        </form>
+
+        <div className="flex items-center gap-3">
+          <div className="flex-1 h-px bg-[#EAE7F2]" />
+          <span className="text-[14px] font-bold tracking-wider text-[#8C869E]">
+            OR
+          </span>
+          <div className="flex-1 h-px bg-[#EAE7F2]" />
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGoogleContinue}
+          disabled={googleLoading || submitting}
+          className="w-full h-12 rounded-[14px] border-2 border-[#EAE7F2] bg-white px-5 text-[19px] font-bold text-[#14121d] inline-flex items-center justify-center gap-3 hover:border-[#7547F5] hover:bg-[#F9F7FF] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          {googleLoading ? (
+            <Loader2 className="w-[19px] h-[19px] animate-spin text-[#7547F5]" strokeWidth={2.4} />
+          ) : (
+            <GoogleIcon />
+          )}
+          {googleLoading ? "Connecting to Google..." : "Continue with Google"}
+        </button>
+
+        <p className="text-center text-[17px] font-normal text-[#656077]">
+          Already have an account?{" "}
+          <Link
+            href="/login"
+            className="font-bold text-[#7547F5] hover:underline"
+          >
+            Sign In
+          </Link>
+        </p>
       </div>
     </div>
   );

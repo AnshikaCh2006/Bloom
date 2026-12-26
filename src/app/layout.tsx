@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Darker_Grotesque } from "next/font/google";
 import "./globals.css";
 import { BloomProvider } from "@/context/BloomContext";
 import { AppShell } from "@/components/AppShell";
+import { CapacitorBridge } from "@/components/CapacitorBridge";
 
 const darkerGrotesque = Darker_Grotesque({
   subsets: ["latin"],
@@ -17,6 +18,13 @@ export const metadata: Metadata = {
     "A calm, bright personal digital marketing management app for clients, content calendars, tasks, and brand files.",
 };
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#FFFFFF",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -25,6 +33,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={darkerGrotesque.variable}>
       <body className="min-h-screen bg-white text-[#14121d] antialiased">
+        <CapacitorBridge />
         <BloomProvider>
           <AppShell>{children}</AppShell>
         </BloomProvider>
