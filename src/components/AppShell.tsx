@@ -168,7 +168,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col bg-white">
         {/* Mobile Top Header with Settings in Top-Right */}
-        <header className="md:hidden sticky top-0 z-30 h-[64px] bg-white border-b border-[#EAE7F2] px-4 flex items-center justify-between">
+        <header className="md:hidden sticky top-0 z-30 min-h-[calc(64px+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] bg-white border-b border-[#EAE7F2] px-4 flex items-center justify-between">
           <Link href="/" className="focus:outline-none">
             <BloomLogo size={26} />
           </Link>

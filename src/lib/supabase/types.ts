@@ -9,6 +9,13 @@ export type Json =
 export type ContentTypeEnum = "Single Post" | "Carousel" | "Reel";
 export type TaskScopeEnum = "personal" | "client";
 export type FolderColorEnum = "purple" | "yellow" | "orange" | "green" | "pink";
+export type PdfAnnotationTypeEnum =
+  | "highlight"
+  | "underline"
+  | "strikethrough"
+  | "area_highlight"
+  | "freehand"
+  | "note";
 
 export interface Database {
   public: {
@@ -329,6 +336,53 @@ export interface Database {
             columns: ["client_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "clients";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      pdf_annotations: {
+        Row: {
+          id: string;
+          user_id: string;
+          file_id: string;
+          page_number: number;
+          annotation_type: PdfAnnotationTypeEnum;
+          color: FolderColorEnum;
+          data: Json;
+          comment: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          file_id: string;
+          page_number: number;
+          annotation_type: PdfAnnotationTypeEnum;
+          color: FolderColorEnum;
+          data: Json;
+          comment?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          file_id?: string;
+          page_number?: number;
+          annotation_type?: PdfAnnotationTypeEnum;
+          color?: FolderColorEnum;
+          data?: Json;
+          comment?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "pdf_annotations_file_owner_fkey";
+            columns: ["file_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "files";
             referencedColumns: ["id", "user_id"];
           },
         ];

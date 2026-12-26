@@ -29,12 +29,18 @@ export function Modal({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
+    const handleNativeBack = (e: Event) => {
+      e.preventDefault();
+      onClose();
+    };
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("bloom:native-back", handleNativeBack);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("bloom:native-back", handleNativeBack);
     };
   }, [open, onClose]);
 
@@ -53,7 +59,7 @@ export function Modal({
       <div
         className={`relative bg-white w-full flex flex-col overflow-hidden border-2 ${maxWidthClass} ${
           fullScreenOnMobile
-            ? "h-full rounded-none border-0 md:border-2 md:h-auto md:max-h-[90vh] md:rounded-[22px]"
+            ? "h-full rounded-none border-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] md:pt-0 md:pb-0 md:border-2 md:h-auto md:max-h-[90vh] md:rounded-[22px]"
             : "max-h-[90vh] rounded-[22px]"
         }`}
         style={{ borderColor }}

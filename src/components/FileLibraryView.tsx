@@ -20,6 +20,7 @@ import { formatBytes } from "@/lib/constants";
 import { FolderVisual } from "./FolderVisual";
 import { Modal } from "./Modal";
 import { PopColorPicker } from "./PopColorPicker";
+import { FilePreviewModal } from "./FilePreviewModal";
 
 interface FileLibraryViewProps {
   /** If lockedClientId is passed (e.g. inside Client Workspace), scope strictly to that client */
@@ -637,51 +638,12 @@ export function FileLibraryView({ lockedClientId }: FileLibraryViewProps) {
         </form>
       </Modal>
 
-      {/* Preview File Modal */}
-      <Modal
-        open={Boolean(previewFile)}
+      {/* Fullscreen In-App File Preview Modal (PDF.js, Images, Video, Open With) */}
+      <FilePreviewModal
+        file={previewFile}
         onClose={() => setPreviewFile(null)}
-        title={previewFile?.name ?? "Preview"}
-        subtitle={previewFile ? formatBytes(previewFile.size) : undefined}
-        maxWidthClass="max-w-[720px]"
-        borderColor="#DDD3FC"
-      >
-        {previewFile && (
-          <div className="space-y-4">
-            {previewFile.mimeType.startsWith("image/") && previewFile.signedUrl ? (
-              <div className="rounded-[16px] border border-[#EAE7F2] overflow-hidden bg-white flex items-center justify-center p-2">
-                <img
-                  src={previewFile.signedUrl}
-                  alt={previewFile.name}
-                  className="max-h-[60vh] w-auto object-contain rounded-[10px]"
-                />
-              </div>
-            ) : previewFile.mimeType === "application/pdf" && previewFile.signedUrl ? (
-              <iframe
-                src={previewFile.signedUrl}
-                title={previewFile.name}
-                className="w-full h-[60vh] rounded-[16px] border border-[#EAE7F2]"
-              />
-            ) : (
-              <div className="rounded-[16px] border border-[#EAE7F2] p-10 text-center">
-                <p className="text-[18px] text-[#656077]">
-                  Inline preview is available for images and PDFs. You can download this file below.
-                </p>
-              </div>
-            )}
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => handleDownload(previewFile)}
-                className="h-11 px-5 rounded-[14px] bg-[#FFD84D] text-[#14121d] text-[17px] font-bold inline-flex items-center gap-2 hover:opacity-90 cursor-pointer"
-              >
-                <Download className="w-4 h-4" strokeWidth={2.2} />
-                Download File
-              </button>
-            </div>
-          </div>
-        )}
-      </Modal>
+        getFreshFileUrl={getFreshFileUrl}
+      />
     </div>
   );
 }

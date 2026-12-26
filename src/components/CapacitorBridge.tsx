@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
+import { StatusBar, Style } from "@capacitor/status-bar";
 
 const NATIVE_CALLBACK_PREFIX = "com.bloom.app://auth/callback";
 
@@ -100,6 +101,14 @@ export function CapacitorBridge() {
     };
 
     const setupListeners = async () => {
+      // Configure white status bar with dark icons on native platforms
+      try {
+        await StatusBar.setStyle({ style: Style.Light });
+        await StatusBar.setBackgroundColor({ color: "#FFFFFF" });
+      } catch {
+        // Ignored on platforms where StatusBar styling is controlled by the OS theme
+      }
+
       // 1. Cold-start launch URL check
       try {
         const launch = await App.getLaunchUrl();
@@ -116,9 +125,18 @@ export function CapacitorBridge() {
       });
 
       // 3. Android hardware back button handling
+      //    Give open modals / fullscreen file previews first chance to close.
       backListenerHandle = await App.addListener(
         "backButton",
         ({ canGoBack }) => {
+          const backEvent = new CustomEvent("bloom:native-back", {
+            cancelable: true,
+          });
+          window.dispatchEvent(backEvent);
+          if (backEvent.defaultPrevented) {
+            return;
+          }
+
           const path = window.location.pathname;
           if (canGoBack && path !== "/" && path !== "/login") {
             window.history.back();
