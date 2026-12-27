@@ -16,6 +16,9 @@ export type PdfAnnotationTypeEnum =
   | "area_highlight"
   | "freehand"
   | "note";
+export type PaperStyleEnum = "plain" | "ruled" | "grid" | "dotted";
+export type AiMessageRoleEnum = "user" | "assistant";
+export type AiResponseStatusEnum = "completed" | "stopped" | "error";
 
 export interface Database {
   public: {
@@ -383,6 +386,532 @@ export interface Database {
             columns: ["file_id", "user_id"];
             isOneToOne: false;
             referencedRelation: "files";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      notebooks: {
+        Row: {
+          id: string;
+          user_id: string;
+          scope: TaskScopeEnum;
+          client_id: string | null;
+          title: string;
+          cover_color: FolderColorEnum;
+          is_pinned: boolean;
+          page_count: number;
+          version: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          scope?: TaskScopeEnum;
+          client_id?: string | null;
+          title: string;
+          cover_color?: FolderColorEnum;
+          is_pinned?: boolean;
+          page_count?: number;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          scope?: TaskScopeEnum;
+          client_id?: string | null;
+          title?: string;
+          cover_color?: FolderColorEnum;
+          is_pinned?: boolean;
+          page_count?: number;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "notebooks_client_owner_fkey";
+            columns: ["client_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      notebook_pages: {
+        Row: {
+          id: string;
+          notebook_id: string;
+          user_id: string;
+          page_order: number;
+          paper_style: PaperStyleEnum;
+          rich_content: Json;
+          drawings: Json;
+          drawing_blocks: Json;
+          version: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          notebook_id: string;
+          user_id: string;
+          page_order: number;
+          paper_style?: PaperStyleEnum;
+          rich_content?: Json;
+          drawings?: Json;
+          drawing_blocks?: Json;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          notebook_id?: string;
+          user_id?: string;
+          page_order?: number;
+          paper_style?: PaperStyleEnum;
+          rich_content?: Json;
+          drawings?: Json;
+          drawing_blocks?: Json;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "notebook_pages_notebook_owner_fkey";
+            columns: ["notebook_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "notebooks";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      ai_conversations: {
+        Row: {
+          id: string;
+          user_id: string;
+          client_id: string | null;
+          title: string;
+          is_pinned: boolean;
+          is_archived: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          client_id?: string | null;
+          title: string;
+          is_pinned?: boolean;
+          is_archived?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          client_id?: string | null;
+          title?: string;
+          is_pinned?: boolean;
+          is_archived?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_conversations_client_owner_fkey";
+            columns: ["client_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      ai_messages: {
+        Row: {
+          id: string;
+          conversation_id: string;
+          user_id: string;
+          role: AiMessageRoleEnum;
+          content: string;
+          model: string | null;
+          response_status: AiResponseStatusEnum;
+          citations: Json;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          conversation_id: string;
+          user_id: string;
+          role: AiMessageRoleEnum;
+          content?: string;
+          model?: string | null;
+          response_status?: AiResponseStatusEnum;
+          citations?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          conversation_id?: string;
+          user_id?: string;
+          role?: AiMessageRoleEnum;
+          content?: string;
+          model?: string | null;
+          response_status?: AiResponseStatusEnum;
+          citations?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_messages_conversation_owner_fkey";
+            columns: ["conversation_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_conversations";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      client_brand_kits: {
+        Row: {
+          id: string;
+          client_id: string;
+          user_id: string;
+          business_description: string;
+          industry: string;
+          products_services: string;
+          target_audience: string;
+          brand_personality: string;
+          tone_of_voice: string;
+          brand_colors: Json;
+          brand_typography: string;
+          preferred_content_styles: string;
+          social_handles: string;
+          website: string;
+          competitors: string;
+          words_to_avoid: string;
+          custom_ai_instructions: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          client_id: string;
+          user_id: string;
+          business_description?: string;
+          industry?: string;
+          products_services?: string;
+          target_audience?: string;
+          brand_personality?: string;
+          tone_of_voice?: string;
+          brand_colors?: Json;
+          brand_typography?: string;
+          preferred_content_styles?: string;
+          social_handles?: string;
+          website?: string;
+          competitors?: string;
+          words_to_avoid?: string;
+          custom_ai_instructions?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          client_id?: string;
+          user_id?: string;
+          business_description?: string;
+          industry?: string;
+          products_services?: string;
+          target_audience?: string;
+          brand_personality?: string;
+          tone_of_voice?: string;
+          brand_colors?: Json;
+          brand_typography?: string;
+          preferred_content_styles?: string;
+          social_handles?: string;
+          website?: string;
+          competitors?: string;
+          words_to_avoid?: string;
+          custom_ai_instructions?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "client_brand_kits_client_owner_fkey";
+            columns: ["client_id", "user_id"];
+            isOneToOne: true;
+            referencedRelation: "clients";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      user_ai_preferences: {
+        Row: {
+          user_id: string;
+          about_me: string;
+          preferred_language: string;
+          preferred_response_style: string;
+          custom_instructions: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          about_me?: string;
+          preferred_language?: string;
+          preferred_response_style?: string;
+          custom_instructions?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          about_me?: string;
+          preferred_language?: string;
+          preferred_response_style?: string;
+          custom_instructions?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      ai_attachments: {
+        Row: {
+          id: string;
+          user_id: string;
+          conversation_id: string;
+          message_id: string | null;
+          client_id: string | null;
+          file_name: string;
+          mime_type: string;
+          file_size: number;
+          storage_path: string;
+          source_type: "upload" | "library";
+          extracted_summary: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          conversation_id: string;
+          message_id?: string | null;
+          client_id?: string | null;
+          file_name: string;
+          mime_type: string;
+          file_size: number;
+          storage_path: string;
+          source_type?: "upload" | "library";
+          extracted_summary?: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          conversation_id?: string;
+          message_id?: string | null;
+          client_id?: string | null;
+          file_name?: string;
+          mime_type?: string;
+          file_size?: number;
+          storage_path?: string;
+          source_type?: "upload" | "library";
+          extracted_summary?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_attachments_conv_owner_fkey";
+            columns: ["conversation_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_conversations";
+            referencedColumns: ["id", "user_id"];
+          },
+          {
+            foreignKeyName: "ai_attachments_client_owner_fkey";
+            columns: ["client_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      ai_agent_actions: {
+        Row: {
+          id: string;
+          user_id: string;
+          conversation_id: string | null;
+          client_id: string | null;
+          idempotency_key: string;
+          tool_name: string;
+          target_workspace: string;
+          status:
+            | "pending"
+            | "approved"
+            | "rejected"
+            | "executed"
+            | "failed"
+            | "undone";
+          is_destructive: boolean;
+          payload: Json;
+          previous_snapshot: Json | null;
+          created_record_id: string | null;
+          result_summary: string;
+          created_at: string;
+          updated_at: string;
+          executed_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          conversation_id?: string | null;
+          client_id?: string | null;
+          idempotency_key: string;
+          tool_name: string;
+          target_workspace?: string;
+          status?:
+            | "pending"
+            | "approved"
+            | "rejected"
+            | "executed"
+            | "failed"
+            | "undone";
+          is_destructive?: boolean;
+          payload?: Json;
+          previous_snapshot?: Json | null;
+          created_record_id?: string | null;
+          result_summary?: string;
+          created_at?: string;
+          updated_at?: string;
+          executed_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          conversation_id?: string | null;
+          client_id?: string | null;
+          idempotency_key?: string;
+          tool_name?: string;
+          target_workspace?: string;
+          status?:
+            | "pending"
+            | "approved"
+            | "rejected"
+            | "executed"
+            | "failed"
+            | "undone";
+          is_destructive?: boolean;
+          payload?: Json;
+          previous_snapshot?: Json | null;
+          created_record_id?: string | null;
+          result_summary?: string;
+          created_at?: string;
+          updated_at?: string;
+          executed_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_agent_actions_client_owner_fkey";
+            columns: ["client_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      ai_documents: {
+        Row: {
+          id: string;
+          user_id: string;
+          conversation_id: string | null;
+          client_id: string | null;
+          title: string;
+          doc_type: string;
+          content_markdown: string;
+          rich_content: Json;
+          version: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          conversation_id?: string | null;
+          client_id?: string | null;
+          title: string;
+          doc_type?: string;
+          content_markdown?: string;
+          rich_content?: Json;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          conversation_id?: string | null;
+          client_id?: string | null;
+          title?: string;
+          doc_type?: string;
+          content_markdown?: string;
+          rich_content?: Json;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_documents_client_owner_fkey";
+            columns: ["client_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "clients";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      ai_document_versions: {
+        Row: {
+          id: string;
+          document_id: string;
+          user_id: string;
+          version: number;
+          title: string;
+          content_markdown: string;
+          rich_content: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          document_id: string;
+          user_id: string;
+          version: number;
+          title: string;
+          content_markdown?: string;
+          rich_content?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          document_id?: string;
+          user_id?: string;
+          version?: number;
+          title?: string;
+          content_markdown?: string;
+          rich_content?: Json;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_document_versions_doc_owner_fkey";
+            columns: ["document_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_documents";
             referencedColumns: ["id", "user_id"];
           },
         ];

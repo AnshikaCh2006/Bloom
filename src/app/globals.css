@@ -62,3 +62,125 @@ body {
   outline: 2px solid #7547f5;
   outline-offset: 2px;
 }
+
+/* Bloom Notes — Flat A4 Paper Patterns (zero gradients) */
+.bloom-paper-plain {
+  background-color: #ffffff;
+}
+
+.bloom-paper-ruled {
+  background-color: #ffffff;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 31px,
+    #e8e4f3 31px,
+    #e8e4f3 32px
+  );
+}
+
+.bloom-paper-grid {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(to right, #edeaf6 1px, transparent 1px),
+    linear-gradient(to bottom, #edeaf6 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.bloom-paper-dotted {
+  background-color: #ffffff;
+  background-image: radial-gradient(#d8d2ea 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+}
+
+/* Bloom Notes — Tiptap Editor Typography */
+.bloom-editor .ProseMirror {
+  outline: none;
+  min-height: 760px;
+  font-family: var(--font-darker-grotesque), "Darker Grotesque", sans-serif;
+  font-size: 20px;
+  line-height: 1.55;
+  color: #14121d;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.bloom-editor .ProseMirror h1 {
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin: 0.45em 0 0.3em;
+}
+
+.bloom-editor .ProseMirror h2 {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0.45em 0 0.25em;
+}
+
+.bloom-editor .ProseMirror h3 {
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0.4em 0 0.2em;
+}
+
+.bloom-editor .ProseMirror p {
+  margin: 0 0 0.45em;
+}
+
+.bloom-editor .ProseMirror ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin: 0.25em 0 0.55em;
+}
+
+.bloom-editor .ProseMirror ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin: 0.25em 0 0.55em;
+}
+
+.bloom-editor .ProseMirror ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.bloom-editor .ProseMirror ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 0.25rem;
+}
+
+.bloom-editor .ProseMirror ul[data-type="taskList"] li > label {
+  margin-top: 0.35rem;
+  flex-shrink: 0;
+}
+
+.bloom-editor .ProseMirror ul[data-type="taskList"] li > label input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: #7547f5;
+  cursor: pointer;
+}
+
+.bloom-editor .ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div {
+  text-decoration: line-through;
+  color: #8c869e;
+}
+
+.bloom-editor .ProseMirror img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid #eae7f2;
+  margin: 0.5rem 0;
+}
+
+.bloom-editor .ProseMirror mark {
+  border-radius: 4px;
+  padding: 0 2px;
+}

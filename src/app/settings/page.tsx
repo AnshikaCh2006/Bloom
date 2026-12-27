@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Check, LogOut, ShieldCheck } from "lucide-react";
 import { useBloom } from "@/context/BloomContext";
+import { AiPreferencesSection } from "@/components/AiPreferencesSection";
 
 export default function SettingsPage() {
   const { state, isHydrated, updateProfileName, signOut } = useBloom();
@@ -79,6 +80,9 @@ export default function SettingsPage() {
           </button>
         </form>
       </section>
+
+      {/* Bloom AI Preferences */}
+      {isHydrated && <AiPreferencesSection />}
 
       {/* Sign Out */}
       <section className="rounded-[22px] border-2 border-[#FFD1C7] bg-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

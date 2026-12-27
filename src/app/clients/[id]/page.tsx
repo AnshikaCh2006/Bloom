@@ -5,16 +5,20 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   ArrowLeft,
+  BookOpen,
   CalendarDays,
   CheckSquare,
   FolderOpen,
+  Palette,
 } from "lucide-react";
 import { useBloom } from "@/context/BloomContext";
 import { ContentCalendarView } from "@/components/ContentCalendarView";
 import { TaskListPanel } from "@/components/TaskListPanel";
 import { FileLibraryView } from "@/components/FileLibraryView";
+import { NotesLibraryView } from "@/components/NotesLibraryView";
+import { ClientBrandKitView } from "@/components/ClientBrandKitView";
 
-type WorkspaceTab = "calendar" | "tasks" | "files";
+type WorkspaceTab = "calendar" | "tasks" | "notes" | "files" | "brand-kit";
 
 export default function ClientWorkspacePage() {
   const params = useParams<{ id: string }>();
@@ -49,7 +53,9 @@ export default function ClientWorkspacePage() {
   const tabs: Array<{ id: WorkspaceTab; label: string; icon: React.ElementType; color: string; textColor: string }> = [
     { id: "calendar", label: "Content Calendar", icon: CalendarDays, color: "#FF85B3", textColor: "#14121d" },
     { id: "tasks", label: "Tasks", icon: CheckSquare, color: "#B9E85B", textColor: "#14121d" },
+    { id: "notes", label: "Notes", icon: BookOpen, color: "#7547F5", textColor: "#FFFFFF" },
     { id: "files", label: "Files", icon: FolderOpen, color: "#FFD84D", textColor: "#14121d" },
+    { id: "brand-kit", label: "Brand Kit", icon: Palette, color: "#FF684A", textColor: "#FFFFFF" },
   ];
 
   return (
@@ -130,8 +136,14 @@ export default function ClientWorkspacePage() {
           accentColor="#B9E85B"
         />
       )}
+      {activeTab === "notes" && (
+        <NotesLibraryView lockedClientId={client.id} />
+      )}
       {activeTab === "files" && (
         <FileLibraryView lockedClientId={client.id} />
+      )}
+      {activeTab === "brand-kit" && (
+        <ClientBrandKitView clientId={client.id} clientName={client.name} />
       )}
     </div>
   );

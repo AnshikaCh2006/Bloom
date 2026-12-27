@@ -191,11 +191,43 @@ function PdfPageSurface({
     };
   }, [pdfDoc, pageNumber, zoom]);
 
-  const toNormalized = (e: React.PointerEvent<HTMLDivElement>): NormalizedPoint => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+  const overlayRef = useRef<HTMLDivElement | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const draftPointsRef = useRef<NormalizedPoint[] | null>(null);
+
+  const toNormalized = (
+    clientX: number,
+    clientY: number
+  ): NormalizedPoint | null => {
+    const el = overlayRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const x = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
     return { x, y };
+  };
+
+  const releaseCapture = (pointerId: number) => {
+    const el = overlayRef.current;
+    if (!el) return;
+    try {
+      if (el.hasPointerCapture(pointerId)) {
+        el.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // Ignore if pointer capture is already released or unsupported
+    }
+  };
+
+  const capturePointer = (pointerId: number) => {
+    const el = overlayRef.current;
+    if (!el) return;
+    try {
+      el.setPointerCapture(pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable for this input type
+    }
   };
 
   const isDrawTool = tool === "freehand";
@@ -209,7 +241,8 @@ function PdfPageSurface({
     if (tool === "select" || tool === "eraser") return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
 
-    const pt = toNormalized(e);
+    const pt = toNormalized(e.clientX, e.clientY);
+    if (!pt) return;
 
     if (tool === "note") {
       e.stopPropagation();
@@ -217,31 +250,43 @@ function PdfPageSurface({
       return;
     }
 
+    if (activePointerIdRef.current !== null) return;
+
     if (isDrawTool) {
       e.stopPropagation();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      setDraftPoints([pt]);
+      activePointerIdRef.current = e.pointerId;
+      capturePointer(e.pointerId);
+      const nextPoints = [pt];
+      draftPointsRef.current = nextPoints;
+      setDraftPoints(nextPoints);
       return;
     }
 
     if (isRectTool) {
       e.stopPropagation();
-      e.currentTarget.setPointerCapture(e.pointerId);
+      activePointerIdRef.current = e.pointerId;
+      capturePointer(e.pointerId);
       dragOriginRef.current = pt;
       setDraftRect({ x: pt.x, y: pt.y, width: 0, height: 0 });
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isDrawTool && draftPoints) {
-      const pt = toNormalized(e);
-      setDraftPoints((prev) => (prev ? [...prev, pt] : [pt]));
+    if (activePointerIdRef.current !== e.pointerId) return;
+
+    if (isDrawTool && draftPointsRef.current) {
+      const pt = toNormalized(e.clientX, e.clientY);
+      if (!pt) return;
+      const nextPoints = [...draftPointsRef.current, pt];
+      draftPointsRef.current = nextPoints;
+      setDraftPoints(nextPoints);
       return;
     }
 
     if (isRectTool && dragOriginRef.current) {
       const origin = dragOriginRef.current;
-      const pt = toNormalized(e);
+      const pt = toNormalized(e.clientX, e.clientY);
+      if (!pt) return;
       const x = Math.min(origin.x, pt.x);
       const y = Math.min(origin.y, pt.y);
       const width = Math.abs(pt.x - origin.x);
@@ -251,16 +296,19 @@ function PdfPageSurface({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isDrawTool && draftPoints) {
-      if (draftPoints.length >= 2) {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    activePointerIdRef.current = null;
+    releaseCapture(e.pointerId);
+
+    if (isDrawTool && draftPointsRef.current) {
+      const pts = draftPointsRef.current;
+      draftPointsRef.current = null;
+      setDraftPoints(null);
+      if (pts.length >= 2) {
         onAddAnnotation(pageNumber, "freehand", activeColor, {
-          points: draftPoints,
+          points: pts,
           strokeWidth,
         });
-      }
-      setDraftPoints(null);
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
       }
       return;
     }
@@ -269,9 +317,6 @@ function PdfPageSurface({
       dragOriginRef.current = null;
       const finalRect = draftRect;
       setDraftRect(null);
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      }
       // Require minimum drag size so accidental taps don't create tiny shapes
       if (finalRect.width > 0.012 && (finalRect.height > 0.008 || tool === "underline" || tool === "strikethrough")) {
         const normalized: NormalizedRect = {
@@ -288,6 +333,16 @@ function PdfPageSurface({
     }
   };
 
+  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    activePointerIdRef.current = null;
+    releaseCapture(e.pointerId);
+    draftPointsRef.current = null;
+    setDraftPoints(null);
+    dragOriginRef.current = null;
+    setDraftRect(null);
+  };
+
   const activeColorDef = ANNOTATION_COLORS[activeColor];
 
   return (
@@ -302,10 +357,11 @@ function PdfPageSurface({
 
       {/* Interactive Annotation Overlay (exact same 0..1 normalized space as PDF canvas) */}
       <div
+        ref={overlayRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
+        onPointerCancel={handlePointerCancel}
         className={`absolute inset-0 ${
           tool === "select"
             ? "pointer-events-none"
