@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   ChevronRight,
   Download,
@@ -20,7 +21,14 @@ import { formatBytes } from "@/lib/constants";
 import { FolderVisual } from "./FolderVisual";
 import { Modal } from "./Modal";
 import { PopColorPicker } from "./PopColorPicker";
-import { FilePreviewModal } from "./FilePreviewModal";
+
+const FilePreviewModal = dynamic(
+  () =>
+    import("./FilePreviewModal").then((mod) => ({
+      default: mod.FilePreviewModal,
+    })),
+  { ssr: false }
+);
 
 interface FileLibraryViewProps {
   /** If lockedClientId is passed (e.g. inside Client Workspace), scope strictly to that client */

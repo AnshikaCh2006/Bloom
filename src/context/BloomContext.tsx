@@ -239,35 +239,38 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
           .order("created_at", { ascending: false }),
       ]);
 
-      // Create signed URLs for client logos
+      // Create signed URLs for client logos and library files in parallel
       const logoPaths = (clientsRes.data ?? [])
         .map((c) => c.logo_path)
         .filter((p): p is string => Boolean(p));
-      const logoUrlMap = new Map<string, string>();
-      if (logoPaths.length > 0) {
-        const { data: signedLogos } = await supabase.storage
-          .from("client-logos")
-          .createSignedUrls(logoPaths, SIGNED_URL_TTL);
-        signedLogos?.forEach((item) => {
-          if (item.path && item.signedUrl) {
-            logoUrlMap.set(item.path, item.signedUrl);
-          }
-        });
-      }
-
-      // Create signed URLs for library files
       const filePaths = (filesRes.data ?? []).map((f) => f.storage_path);
+      const logoUrlMap = new Map<string, string>();
       const fileUrlMap = new Map<string, string>();
-      if (filePaths.length > 0) {
-        const { data: signedFiles } = await supabase.storage
-          .from("client-files")
-          .createSignedUrls(filePaths, SIGNED_URL_TTL);
-        signedFiles?.forEach((item) => {
-          if (item.path && item.signedUrl) {
-            fileUrlMap.set(item.path, item.signedUrl);
-          }
-        });
-      }
+
+      const [signedLogosRes, signedFilesRes] = await Promise.all([
+        logoPaths.length > 0
+          ? supabase.storage
+              .from("client-logos")
+              .createSignedUrls(logoPaths, SIGNED_URL_TTL)
+          : Promise.resolve({ data: null }),
+        filePaths.length > 0
+          ? supabase.storage
+              .from("client-files")
+              .createSignedUrls(filePaths, SIGNED_URL_TTL)
+          : Promise.resolve({ data: null }),
+      ]);
+
+      signedLogosRes.data?.forEach((item) => {
+        if (item.path && item.signedUrl) {
+          logoUrlMap.set(item.path, item.signedUrl);
+        }
+      });
+
+      signedFilesRes.data?.forEach((item) => {
+        if (item.path && item.signedUrl) {
+          fileUrlMap.set(item.path, item.signedUrl);
+        }
+      });
 
       const quickNotes: Record<string, string> = {};
       (notesRes.data ?? []).forEach((n) => {

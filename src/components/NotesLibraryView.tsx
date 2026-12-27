@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   BookOpen,
   Copy,
@@ -24,7 +25,17 @@ import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import type { Json } from "@/lib/supabase/types";
 import { Modal } from "./Modal";
 import { PopColorPicker } from "./PopColorPicker";
-import { NotebookEditor } from "./NotebookEditor";
+
+const NotebookEditor = dynamic(
+  () =>
+    import("./NotebookEditor").then((mod) => ({ default: mod.NotebookEditor })),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[520px] rounded-[22px] border-2 border-[#DDD3FC] bg-white animate-pulse" />
+    ),
+  }
+);
 
 interface NotesLibraryViewProps {
   /** When passed inside a Client Workspace, locks strictly to that client's notebooks */

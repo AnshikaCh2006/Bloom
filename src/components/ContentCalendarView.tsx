@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   ChevronLeft,
@@ -20,13 +21,16 @@ import {
   formatDateISO,
   formatReadableDate,
 } from "@/lib/constants";
-import { exportCalendarToExcel } from "@/lib/exportExcel";
-import { extractTextFromPdfFile } from "@/lib/pdf/extractPdfText";
 import { Modal } from "./Modal";
-import {
-  CalendarPdfReviewModal,
-  type ReviewCalendarItem,
-} from "./CalendarPdfReviewModal";
+import type { ReviewCalendarItem } from "./CalendarPdfReviewModal";
+
+const CalendarPdfReviewModal = dynamic(
+  () =>
+    import("./CalendarPdfReviewModal").then((mod) => ({
+      default: mod.CalendarPdfReviewModal,
+    })),
+  { ssr: false }
+);
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -243,6 +247,7 @@ export function ContentCalendarView({
 
     try {
       // 1. Extract text locally using PDF.js where appropriate
+      const { extractTextFromPdfFile } = await import("@/lib/pdf/extractPdfText");
       const extractedText = await extractTextFromPdfFile(file, (pct) => {
         setPdfProgress({
           stage: "Reading PDF text...",
@@ -422,8 +427,9 @@ export function ContentCalendarView({
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (!activeClient) return;
+    const { exportCalendarToExcel } = await import("@/lib/exportExcel");
     exportCalendarToExcel(clientEntriesForMonth, activeClient.name, monthLabel);
   };
 

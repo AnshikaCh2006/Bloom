@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -12,11 +13,49 @@ import {
   Palette,
 } from "lucide-react";
 import { useBloom } from "@/context/BloomContext";
-import { ContentCalendarView } from "@/components/ContentCalendarView";
-import { TaskListPanel } from "@/components/TaskListPanel";
-import { FileLibraryView } from "@/components/FileLibraryView";
-import { NotesLibraryView } from "@/components/NotesLibraryView";
-import { ClientBrandKitView } from "@/components/ClientBrandKitView";
+
+const TabSkeleton = ({ border }: { border: string }) => (
+  <div
+    className="h-64 rounded-[22px] border-2 bg-white animate-pulse"
+    style={{ borderColor: border }}
+  />
+);
+
+const ContentCalendarView = dynamic(
+  () =>
+    import("@/components/ContentCalendarView").then((mod) => ({
+      default: mod.ContentCalendarView,
+    })),
+  { ssr: false, loading: () => <TabSkeleton border="#FFD4E5" /> }
+);
+const TaskListPanel = dynamic(
+  () =>
+    import("@/components/TaskListPanel").then((mod) => ({
+      default: mod.TaskListPanel,
+    })),
+  { ssr: false, loading: () => <TabSkeleton border="#DCF0B4" /> }
+);
+const FileLibraryView = dynamic(
+  () =>
+    import("@/components/FileLibraryView").then((mod) => ({
+      default: mod.FileLibraryView,
+    })),
+  { ssr: false, loading: () => <TabSkeleton border="#FCEBB0" /> }
+);
+const NotesLibraryView = dynamic(
+  () =>
+    import("@/components/NotesLibraryView").then((mod) => ({
+      default: mod.NotesLibraryView,
+    })),
+  { ssr: false, loading: () => <TabSkeleton border="#DDD3FC" /> }
+);
+const ClientBrandKitView = dynamic(
+  () =>
+    import("@/components/ClientBrandKitView").then((mod) => ({
+      default: mod.ClientBrandKitView,
+    })),
+  { ssr: false, loading: () => <TabSkeleton border="#FFD1C7" /> }
+);
 
 type WorkspaceTab = "calendar" | "tasks" | "notes" | "files" | "brand-kit";
 
