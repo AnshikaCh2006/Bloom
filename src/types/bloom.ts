@@ -2,6 +2,8 @@ export type PopColor = "purple" | "yellow" | "orange" | "green" | "pink";
 
 export type ContentType = "Single Post" | "Carousel" | "Reel";
 
+export type TaskPriority = "high" | "medium" | "low";
+
 export interface Client {
   id: string;
   name: string;
@@ -14,6 +16,7 @@ export interface ContentEntry {
   id: string;
   clientId: string;
   date: string; // YYYY-MM-DD
+  scheduledTime: string | null; // Optional HH:MM
   contentType: ContentType;
   idea: string; // Short heading displayed on the calendar
   description: string; // Multiline text area
@@ -29,6 +32,8 @@ export interface TodoTask {
   listId: "personal" | string; // "personal" or clientId
   text: string;
   completed: boolean;
+  dueDate: string | null; // Optional YYYY-MM-DD
+  priority: TaskPriority;
   createdAt: string;
 }
 

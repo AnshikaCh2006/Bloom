@@ -18,6 +18,7 @@ import {
   LibraryFile,
   PopColor,
   TodoTask,
+  TaskPriority,
   UploadedCalendarPdf,
 } from "@/types/bloom";
 import { POP_COLOR_KEYS } from "@/lib/constants";
@@ -91,6 +92,7 @@ interface BloomContextValue {
   addContentEntry: (entry: {
     clientId: string;
     date: string;
+    scheduledTime?: string | null;
     contentType: ContentType;
     idea: string;
     description: string;
@@ -104,6 +106,7 @@ interface BloomContextValue {
         | "idea"
         | "description"
         | "date"
+        | "scheduledTime"
         | "isPosted"
         | "postedAt"
         | "postedUrl"
@@ -126,9 +129,14 @@ interface BloomContextValue {
   // Tasks (personal or per-client, never merged)
   addTask: (
     listId: "personal" | string,
-    text: string
+    text: string,
+    options?: { dueDate?: string | null; priority?: TaskPriority }
   ) => Promise<TodoTask | null>;
-  updateTask: (id: string, text: string) => Promise<void>;
+  updateTask: (
+    id: string,
+    text: string,
+    options?: { dueDate?: string | null; priority?: TaskPriority }
+  ) => Promise<void>;
   toggleTask: (id: string) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
 
@@ -225,12 +233,12 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
         supabase
           .from("content_entries")
           .select(
-            "id, client_id, scheduled_date, content_type, content_idea, content_description, is_posted, posted_at, posted_url, created_at, updated_at"
+            "id, client_id, scheduled_date, scheduled_time, content_type, content_idea, content_description, is_posted, posted_at, posted_url, created_at, updated_at"
           )
           .order("scheduled_date", { ascending: true }),
         supabase
           .from("tasks")
-          .select("id, scope, client_id, text, completed, created_at")
+          .select("id, scope, client_id, text, completed, due_date, priority, created_at")
           .order("created_at", { ascending: false }),
         supabase
           .from("quick_notes")
@@ -335,6 +343,7 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
           id: e.id,
           clientId: e.client_id,
           date: e.scheduled_date,
+          scheduledTime: e.scheduled_time ?? null,
           contentType: e.content_type,
           idea: e.content_idea,
           description: e.content_description,
@@ -349,6 +358,8 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
           listId: t.scope === "personal" ? "personal" : t.client_id ?? "personal",
           text: t.text,
           completed: t.completed,
+          dueDate: t.due_date ?? null,
+          priority: t.priority ?? "medium",
           createdAt: t.created_at,
         })),
         quickNotes,
@@ -704,6 +715,7 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
     async (entry: {
       clientId: string;
       date: string;
+      scheduledTime?: string | null;
       contentType: ContentType;
       idea: string;
       description: string;
@@ -718,12 +730,16 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
           user_id: userId,
           client_id: entry.clientId,
           scheduled_date: entry.date,
+          scheduled_time: entry.scheduledTime?.trim() || null,
           content_type: entry.contentType,
           content_idea: entry.idea.trim(),
           content_description: entry.description.trim(),
+          is_posted: false,
+          posted_at: null,
+          posted_url: null,
         })
         .select(
-          "id, client_id, scheduled_date, content_type, content_idea, content_description, is_posted, posted_at, posted_url, created_at, updated_at"
+          "id, client_id, scheduled_date, scheduled_time, content_type, content_idea, content_description, is_posted, posted_at, posted_url, created_at, updated_at"
         )
         .single();
 
@@ -736,6 +752,7 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
         id: data.id,
         clientId: data.client_id,
         date: data.scheduled_date,
+        scheduledTime: data.scheduled_time ?? null,
         contentType: data.content_type,
         idea: data.content_idea,
         description: data.content_description,
@@ -765,6 +782,7 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
           | "idea"
           | "description"
           | "date"
+          | "scheduledTime"
           | "isPosted"
           | "postedAt"
           | "postedUrl"
@@ -777,6 +795,7 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
         content_idea?: string;
         content_description?: string;
         scheduled_date?: string;
+        scheduled_time?: string | null;
         is_posted?: boolean;
         posted_at?: string | null;
         posted_url?: string | null;
@@ -788,6 +807,8 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
       if (updates.description !== undefined)
         payload.content_description = updates.description.trim();
       if (updates.date !== undefined) payload.scheduled_date = updates.date;
+      if (updates.scheduledTime !== undefined)
+        payload.scheduled_time = updates.scheduledTime?.trim() || null;
       if (updates.isPosted !== undefined) payload.is_posted = updates.isPosted;
       if (updates.postedAt !== undefined) payload.posted_at = updates.postedAt;
       if (updates.postedUrl !== undefined)
@@ -798,7 +819,7 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
         .update(payload)
         .eq("id", id)
         .select(
-          "id, client_id, scheduled_date, content_type, content_idea, content_description, is_posted, posted_at, posted_url, created_at, updated_at"
+          "id, client_id, scheduled_date, scheduled_time, content_type, content_idea, content_description, is_posted, posted_at, posted_url, created_at, updated_at"
         )
         .single();
 
@@ -815,6 +836,7 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
                 id: data.id,
                 clientId: data.client_id,
                 date: data.scheduled_date,
+                scheduledTime: data.scheduled_time ?? null,
                 contentType: data.content_type,
                 idea: data.content_idea,
                 description: data.content_description,
@@ -926,13 +948,16 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
   const addTask = useCallback(
     async (
       listId: "personal" | string,
-      text: string
+      text: string,
+      options?: { dueDate?: string | null; priority?: TaskPriority }
     ): Promise<TodoTask | null> => {
       if (!supabase) return null;
       const userId = await requireUserId();
       if (!userId) return null;
 
       const isPersonal = listId === "personal";
+      const dueDate = options?.dueDate?.trim() || null;
+      const priority: TaskPriority = options?.priority ?? "medium";
       const { data, error } = await supabase
         .from("tasks")
         .insert({
@@ -941,8 +966,10 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
           client_id: isPersonal ? null : listId,
           text: text.trim(),
           completed: false,
+          due_date: dueDate,
+          priority,
         })
-        .select("id, scope, client_id, text, completed, created_at")
+        .select("id, scope, client_id, text, completed, due_date, priority, created_at")
         .single();
 
       if (error || !data) {
@@ -956,6 +983,8 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
           data.scope === "personal" ? "personal" : data.client_id ?? "personal",
         text: data.text,
         completed: data.completed,
+        dueDate: data.due_date ?? null,
+        priority: data.priority ?? "medium",
         createdAt: data.created_at,
       };
 
@@ -969,12 +998,29 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateTask = useCallback(
-    async (id: string, text: string) => {
+    async (
+      id: string,
+      text: string,
+      options?: { dueDate?: string | null; priority?: TaskPriority }
+    ) => {
       if (!supabase) return;
       const clean = text.trim();
+      const patch: {
+        text: string;
+        due_date?: string | null;
+        priority?: TaskPriority;
+      } = { text: clean };
+
+      if (options && "dueDate" in options) {
+        patch.due_date = options.dueDate?.trim() || null;
+      }
+      if (options?.priority) {
+        patch.priority = options.priority;
+      }
+
       const { error } = await supabase
         .from("tasks")
-        .update({ text: clean })
+        .update(patch)
         .eq("id", id);
       if (error) {
         setSyncError(error.message);
@@ -982,7 +1028,18 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
       }
       setState((prev) => ({
         ...prev,
-        tasks: prev.tasks.map((t) => (t.id === id ? { ...t, text: clean } : t)),
+        tasks: prev.tasks.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                text: clean,
+                ...(options && "dueDate" in options
+                  ? { dueDate: options.dueDate?.trim() || null }
+                  : {}),
+                ...(options?.priority ? { priority: options.priority } : {}),
+              }
+            : t
+        ),
       }));
     },
     [supabase]

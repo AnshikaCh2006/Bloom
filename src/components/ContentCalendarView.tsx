@@ -4,17 +4,21 @@ import React, { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
+  CalendarClock,
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Download,
   ExternalLink,
+  Eye,
   FileUp,
   Loader2,
   Pencil,
   Plus,
   RotateCcw,
   Trash2,
+  X,
 } from "lucide-react";
 import { useBloom } from "@/context/BloomContext";
 import { ContentEntry, ContentType } from "@/types/bloom";
@@ -37,12 +41,61 @@ const CalendarPdfReviewModal = dynamic(
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+type StatusFilter = "all" | "posted" | "pending" | "overdue";
+type PlatformFilter =
+  | "all"
+  | "instagram"
+  | "facebook"
+  | "linkedin"
+  | "youtube"
+  | "x"
+  | "tiktok"
+  | "pinterest";
+
+const PLATFORM_OPTIONS: Array<{ value: PlatformFilter; label: string }> = [
+  { value: "all", label: "All Platforms" },
+  { value: "instagram", label: "Instagram" },
+  { value: "facebook", label: "Facebook" },
+  { value: "linkedin", label: "LinkedIn" },
+  { value: "youtube", label: "YouTube" },
+  { value: "x", label: "X / Twitter" },
+  { value: "tiktok", label: "TikTok" },
+  { value: "pinterest", label: "Pinterest" },
+];
+
+function entryMatchesPlatform(entry: ContentEntry, platform: PlatformFilter): boolean {
+  if (platform === "all") return true;
+  const hay = `${entry.idea} ${entry.description} ${entry.postedUrl ?? ""}`.toLowerCase();
+  if (platform === "instagram") {
+    return (
+      /\b(instagram|insta|ig|reel|reels|carousel)\b/.test(hay) ||
+      entry.contentType === "Reel" ||
+      entry.contentType === "Carousel"
+    );
+  }
+  if (platform === "facebook") return /\b(facebook|fb)\b/.test(hay);
+  if (platform === "linkedin") return /\b(linkedin|linked in)\b/.test(hay);
+  if (platform === "youtube") return /\b(youtube|yt|shorts?)\b/.test(hay);
+  if (platform === "x") return /\b(twitter|x\.com|tweet|threads?)\b/.test(hay);
+  if (platform === "tiktok") return /\b(tiktok|tik tok)\b/.test(hay);
+  if (platform === "pinterest") return /\b(pinterest|pin)\b/.test(hay);
+  return true;
+}
+
 interface ContentCalendarViewProps {
   /** If lockedClientId is passed (e.g. inside Client Workspace), hide client dropdown */
   lockedClientId?: string;
   /** Controlled client selection for /calendar page */
   selectedClientId?: string;
   onClientChange?: (clientId: string) => void;
+}
+
+function detectPlatformLabel(entry: ContentEntry): string | null {
+  for (const opt of PLATFORM_OPTIONS) {
+    if (opt.value === "all") continue;
+    if (entryMatchesPlatform(entry, opt.value)) return opt.label;
+  }
+  return null;
 }
 
 export function ContentCalendarView({
@@ -65,12 +118,25 @@ export function ContentCalendarView({
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth()); // 0-11
   const [activeDate, setActiveDate] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<"all" | "posted" | "pending">("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [platformFilter, setPlatformFilter] = useState<PlatformFilter>("all");
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [postDetailsEntryId, setPostDetailsEntryId] = useState<string | null>(null);
   const [postUrlDraft, setPostUrlDraft] = useState("");
   const [postDateTimeDraft, setPostDateTimeDraft] = useState("");
   const [postDetailsError, setPostDetailsError] = useState<string | null>(null);
+  const [rescheduleEntryId, setRescheduleEntryId] = useState<string | null>(null);
+  const [rescheduleDateDraft, setRescheduleDateDraft] = useState("");
+  const [rescheduleTimeDraft, setRescheduleTimeDraft] = useState("");
+  const [rescheduleError, setRescheduleError] = useState<string | null>(null);
+  const [reschedulingId, setReschedulingId] = useState<string | null>(null);
+  const [duplicateEntryId, setDuplicateEntryId] = useState<string | null>(null);
+  const [duplicateDateDraft, setDuplicateDateDraft] = useState("");
+  const [duplicateTimeDraft, setDuplicateTimeDraft] = useState("");
+  const [duplicateError, setDuplicateError] = useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [previewEntry, setPreviewEntry] = useState<ContentEntry | null>(null);
+  const [captionCopied, setCaptionCopied] = useState(false);
   const [pdfMessage, setPdfMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -93,12 +159,47 @@ export function ContentCalendarView({
 
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
 
-  const effectiveClientId =
-    lockedClientId ??
-    selectedClientId ??
+  const isAllClients = !lockedClientId && selectedClientId === "all";
+  const effectiveClientId = isAllClients
+    ? ""
+    : lockedClientId ||
+    selectedClientId ||
     (state.clients.length > 0 ? state.clients[0].id : "");
 
-  const activeClient = state.clients.find((c) => c.id === effectiveClientId);
+  const activeClient = effectiveClientId
+    ? state.clients.find((c) => c.id === effectiveClientId)
+    : undefined;
+  const clientNameMap = useMemo(
+    () => new Map(state.clients.map((c) => [c.id, c.name])),
+    [state.clients]
+  );
+
+  const todayIso = formatDateISO(today);
+
+  const matchesActiveFilters = useMemo(() => {
+    return (entry: ContentEntry) => {
+      if (!isAllClients && entry.clientId !== effectiveClientId) return false;
+      if (!entryMatchesPlatform(entry, platformFilter)) return false;
+      if (statusFilter === "posted" && !entry.isPosted) return false;
+      if (statusFilter === "pending" && entry.isPosted) return false;
+      if (statusFilter === "overdue" && (entry.isPosted || entry.date >= todayIso))
+        return false;
+      return true;
+    };
+  }, [isAllClients, effectiveClientId, platformFilter, statusFilter, todayIso]);
+
+  const hasActiveFilters =
+    platformFilter !== "all" ||
+    statusFilter !== "all" ||
+    (!lockedClientId && selectedClientId !== "all");
+
+  const handleClearFilters = () => {
+    setPlatformFilter("all");
+    setStatusFilter("all");
+    if (!lockedClientId && onClientChange) {
+      onClientChange("all");
+    }
+  };
 
   const monthLabel = useMemo(
     () =>
@@ -130,15 +231,13 @@ export function ContentCalendarView({
   const entriesByDate = useMemo(() => {
     const map = new Map<string, ContentEntry[]>();
     for (const entry of state.contentEntries) {
-      if (entry.clientId !== effectiveClientId) continue;
-      if (statusFilter === "posted" && !entry.isPosted) continue;
-      if (statusFilter === "pending" && entry.isPosted) continue;
+      if (!matchesActiveFilters(entry)) continue;
       const list = map.get(entry.date) ?? [];
       list.push(entry);
       map.set(entry.date, list);
     }
     return map;
-  }, [state.contentEntries, effectiveClientId, statusFilter]);
+  }, [state.contentEntries, matchesActiveFilters]);
 
   const toLocalDateTimeInput = (iso: string | null): string => {
     const dt = iso ? new Date(iso) : new Date();
@@ -148,10 +247,97 @@ export function ContentCalendarView({
   };
 
   const openPostDetails = (entry: ContentEntry) => {
+    setRescheduleEntryId(null);
+    setRescheduleError(null);
     setPostDetailsError(null);
     setPostDetailsEntryId(entry.id);
     setPostUrlDraft(entry.postedUrl ?? "");
     setPostDateTimeDraft(toLocalDateTimeInput(entry.postedAt));
+  };
+
+  const openReschedule = (entry: ContentEntry) => {
+    setPostDetailsEntryId(null);
+    setPostDetailsError(null);
+    setDuplicateEntryId(null);
+    setDuplicateError(null);
+    setRescheduleError(null);
+    setRescheduleEntryId(entry.id);
+    setRescheduleDateDraft(entry.date);
+    setRescheduleTimeDraft(entry.scheduledTime ?? "");
+  };
+
+  const openDuplicate = (entry: ContentEntry) => {
+    setPostDetailsEntryId(null);
+    setPostDetailsError(null);
+    setRescheduleEntryId(null);
+    setRescheduleError(null);
+    setDuplicateError(null);
+    setDuplicateEntryId(entry.id);
+    setDuplicateDateDraft(entry.date);
+    setDuplicateTimeDraft(entry.scheduledTime ?? "");
+  };
+
+  const closeDuplicate = () => {
+    setDuplicateEntryId(null);
+    setDuplicateDateDraft("");
+    setDuplicateTimeDraft("");
+    setDuplicateError(null);
+  };
+
+  const handleSaveDuplicate = async (e: React.FormEvent, entry: ContentEntry) => {
+    e.preventDefault();
+    if (duplicatingId) return;
+    setDuplicateError(null);
+
+    if (!duplicateDateDraft || !/^\d{4}-\d{2}-\d{2}$/.test(duplicateDateDraft)) {
+      setDuplicateError("Please choose a valid date.");
+      return;
+    }
+
+    setDuplicatingId(entry.id);
+    try {
+      // Creates a brand-new Pending Supabase record without copying postedAt/postedUrl
+      await addContentEntry({
+        clientId: entry.clientId,
+        date: duplicateDateDraft,
+        scheduledTime: duplicateTimeDraft.trim() || null,
+        contentType: entry.contentType,
+        idea: entry.idea,
+        description: entry.description,
+      });
+      closeDuplicate();
+    } finally {
+      setDuplicatingId(null);
+    }
+  };
+
+  const closeReschedule = () => {
+    setRescheduleEntryId(null);
+    setRescheduleDateDraft("");
+    setRescheduleTimeDraft("");
+    setRescheduleError(null);
+  };
+
+  const handleSaveReschedule = async (e: React.FormEvent, entry: ContentEntry) => {
+    e.preventDefault();
+    if (reschedulingId) return;
+    setRescheduleError(null);
+
+    if (!rescheduleDateDraft || !/^\d{4}-\d{2}-\d{2}$/.test(rescheduleDateDraft)) {
+      setRescheduleError("Please choose a valid date.");
+      return;
+    }
+
+    setReschedulingId(entry.id);
+    try {
+      await updateContentEntry(entry.id, {
+        date: rescheduleDateDraft,
+        scheduledTime: rescheduleTimeDraft.trim() || null,
+      });
+      closeReschedule();
+    } finally {
+      setReschedulingId(null);
+    }
   };
 
   const closePostDetails = () => {
@@ -210,12 +396,11 @@ export function ContentCalendarView({
   const clientEntriesForMonth = useMemo(() => {
     const prefix = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-`;
     return state.contentEntries.filter(
-      (e) => e.clientId === effectiveClientId && e.date.startsWith(prefix)
+      (e) => e.date.startsWith(prefix) && matchesActiveFilters(e)
     );
-  }, [state.contentEntries, effectiveClientId, viewYear, viewMonth]);
+  }, [state.contentEntries, viewYear, viewMonth, matchesActiveFilters]);
 
   const activeDateEntries = activeDate ? entriesByDate.get(activeDate) ?? [] : [];
-  const todayIso = formatDateISO(today);
 
   const monthStats = useMemo(() => {
     const total = clientEntriesForMonth.length;
@@ -550,11 +735,12 @@ export function ContentCalendarView({
         <div className="flex flex-wrap items-center gap-3">
           {!lockedClientId && (
             <select
-              value={effectiveClientId}
+              value={isAllClients ? "all" : effectiveClientId}
               onChange={(e) => onClientChange?.(e.target.value)}
-              aria-label="Select client"
-              className="h-12 min-w-[220px] rounded-[14px] border-2 border-[#DDD3FC] bg-white px-4 text-[20px] font-bold text-[#14121d] focus:border-[#7547F5] focus:outline-none cursor-pointer"
+              aria-label="Filter by client"
+              className="h-12 min-w-[205px] rounded-[14px] border-2 border-[#DDD3FC] bg-white px-4 text-[19px] font-bold text-[#14121d] focus:border-[#7547F5] focus:outline-none cursor-pointer"
             >
+              <option value="all">All Clients</option>
               {state.clients.map((client) => (
                 <option key={client.id} value={client.id}>
                   {client.name}
@@ -646,9 +832,8 @@ export function ContentCalendarView({
 
           <span className="inline-flex items-baseline gap-1.5">
             <strong
-              className={`text-[22px] font-extrabold leading-none ${
-                monthStats.overdue > 0 ? "text-[#D13F20]" : "text-[#656077]"
-              }`}
+              className={`text-[22px] font-extrabold leading-none ${monthStats.overdue > 0 ? "text-[#D13F20]" : "text-[#656077]"
+                }`}
             >
               {monthStats.overdue}
             </strong>
@@ -669,7 +854,7 @@ export function ContentCalendarView({
         </div>
       </div>
 
-      {/* Color Legend + Status Filter (All / Posted / Pending) */}
+      {/* Color Legend + Compact Filters (Platform, Status, Clear Filters) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4 text-[16px] font-medium text-[#656077]">
           {CONTENT_TYPES.map((type) => (
@@ -683,38 +868,68 @@ export function ContentCalendarView({
           ))}
         </div>
 
-        <div
-          role="group"
-          aria-label="Filter content by posting status"
-          className="inline-flex items-center gap-1 rounded-[12px] border-2 border-[#EAE7F2] bg-white p-1"
-        >
-          {(
-            [
-              { id: "all", label: "All" },
-              { id: "posted", label: "Posted" },
-              { id: "pending", label: "Pending" },
-            ] as const
-          ).map((opt) => {
-            const active = statusFilter === opt.id;
-            const activeClass =
-              opt.id === "posted"
-                ? "bg-[#B9E85B] text-[#14121d]"
-                : opt.id === "pending"
-                  ? "bg-[#FFD84D] text-[#14121d]"
-                  : "bg-[#7547F5] text-white";
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setStatusFilter(opt.id)}
-                className={`h-8 px-3 rounded-[8px] text-[15px] font-bold transition-colors cursor-pointer ${
-                  active ? activeClass : "text-[#656077] hover:text-[#14121d]"
-                }`}
-              >
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Platform Filter */}
+          <select
+            value={platformFilter}
+            onChange={(e) => setPlatformFilter(e.target.value as PlatformFilter)}
+            aria-label="Filter by platform"
+            className="h-10 rounded-[12px] border-2 border-[#EAE7F2] bg-white px-3 text-[15px] font-bold text-[#14121d] focus:border-[#7547F5] focus:outline-none cursor-pointer"
+          >
+            {PLATFORM_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
                 {opt.label}
-              </button>
-            );
-          })}
+              </option>
+            ))}
+          </select>
+
+          {/* Status Filter: All / Posted / Pending / Overdue */}
+          <div
+            role="group"
+            aria-label="Filter content by posting status"
+            className="inline-flex items-center gap-1 rounded-[12px] border-2 border-[#EAE7F2] bg-white p-1"
+          >
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "posted", label: "Posted" },
+                { id: "pending", label: "Pending" },
+                { id: "overdue", label: "Overdue" },
+              ] as const
+            ).map((opt) => {
+              const active = statusFilter === opt.id;
+              const activeClass =
+                opt.id === "posted"
+                  ? "bg-[#B9E85B] text-[#14121d]"
+                  : opt.id === "pending"
+                    ? "bg-[#FFD84D] text-[#14121d]"
+                    : opt.id === "overdue"
+                      ? "bg-[#FF684A] text-white"
+                      : "bg-[#7547F5] text-white";
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setStatusFilter(opt.id)}
+                  className={`h-8 px-2.5 sm:px-3 rounded-[8px] text-[14px] sm:text-[15px] font-bold transition-colors cursor-pointer ${active ? activeClass : "text-[#656077] hover:text-[#14121d]"
+                    }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="h-10 px-3 rounded-[12px] border border-[#EAE7F2] bg-white text-[14px] font-bold text-[#656077] hover:text-[#14121d] hover:bg-[#F9F8FC] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" strokeWidth={2.4} />
+              Clear Filters
+            </button>
+          )}
         </div>
       </div>
 
@@ -739,11 +954,10 @@ export function ContentCalendarView({
 
       {pdfMessage && (
         <div
-          className={`rounded-[16px] border-2 px-4 py-3 flex items-center justify-between gap-3 text-[16px] font-medium ${
-            pdfMessage.type === "error"
-              ? "border-[#FFD1C7] bg-[#FFF2EF] text-[#9F2912]"
-              : "border-[#DCF0B4] bg-[#F6FCEE] text-[#14121d]"
-          }`}
+          className={`rounded-[16px] border-2 px-4 py-3 flex items-center justify-between gap-3 text-[16px] font-medium ${pdfMessage.type === "error"
+            ? "border-[#FFD1C7] bg-[#FFF2EF] text-[#9F2912]"
+            : "border-[#DCF0B4] bg-[#F6FCEE] text-[#14121d]"
+            }`}
         >
           <span>{pdfMessage.text}</span>
           <button
@@ -791,19 +1005,17 @@ export function ContentCalendarView({
                 key={cell.dateIso}
                 type="button"
                 onClick={() => openDateModal(cell.dateIso!)}
-                className={`group min-h-[84px] sm:min-h-[126px] border-b border-r p-1.5 sm:p-2.5 text-left flex flex-col gap-1.5 hover:bg-[#F9F7FF] transition-colors cursor-pointer focus:outline-none focus:bg-[#F4F0FE] ${
-                  hasScheduled
-                    ? "bg-[#FDFBFF] border-[#DDD3FC]"
-                    : "bg-white border-[#EAE7F2]"
-                }`}
+                className={`group min-h-[84px] sm:min-h-[126px] border-b border-r p-1.5 sm:p-2.5 text-left flex flex-col gap-1.5 hover:bg-[#F9F7FF] transition-colors cursor-pointer focus:outline-none focus:bg-[#F4F0FE] ${hasScheduled
+                  ? "bg-[#FDFBFF] border-[#DDD3FC]"
+                  : "bg-white border-[#EAE7F2]"
+                  }`}
               >
                 <div className="flex items-center justify-between w-full">
                   <span
-                    className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1 rounded-full text-[15px] sm:text-[16px] font-bold ${
-                      isToday
-                        ? "bg-[#FF684A] text-white"
-                        : "text-[#14121d]"
-                    }`}
+                    className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1 rounded-full text-[15px] sm:text-[16px] font-bold ${isToday
+                      ? "bg-[#FF684A] text-white"
+                      : "text-[#14121d]"
+                      }`}
                   >
                     {cell.dayNumber}
                   </span>
@@ -907,6 +1119,11 @@ export function ContentCalendarView({
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
+                            {isAllClients && (
+                              <span className="inline-flex items-center rounded-full border border-[#DDD3FC] bg-[#F4F0FE] text-[#5B32D4] px-2.5 py-0.5 text-[13px] font-bold">
+                                {clientNameMap.get(entry.clientId) ?? "Client"}
+                              </span>
+                            )}
                             <span
                               className="inline-block rounded-full px-3 py-0.5 text-[14px] font-bold"
                               style={{
@@ -937,9 +1154,22 @@ export function ContentCalendarView({
                                 )}
                               </span>
                             ) : (
-                              <span className="inline-flex items-center rounded-full border border-[#FCEBB0] bg-[#FFFBE6] text-[#785700] px-2.5 py-0.5 text-[13px] font-bold">
-                                Pending
-                              </span>
+                              <>
+                                <span
+                                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[13px] font-bold ${entry.date < todayIso
+                                    ? "bg-[#FF684A] text-white"
+                                    : "border border-[#FCEBB0] bg-[#FFFBE6] text-[#785700]"
+                                    }`}
+                                >
+                                  {entry.date < todayIso ? "Overdue" : "Pending"}
+                                </span>
+                                {entry.scheduledTime && (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-[#EAE7F2] bg-white text-[#656077] px-2.5 py-0.5 text-[13px] font-semibold">
+                                    <CalendarClock className="w-3 h-3" strokeWidth={2.2} />
+                                    {entry.scheduledTime}
+                                  </span>
+                                )}
+                              </>
                             )}
                           </div>
 
@@ -1026,6 +1256,160 @@ export function ContentCalendarView({
                                 </button>
                               </div>
                             </form>
+                          ) : duplicateEntryId === entry.id ? (
+                            <form
+                              onSubmit={(e) => void handleSaveDuplicate(e, entry)}
+                              className="mt-3 rounded-[14px] border border-[#DDD3FC] bg-[#FAF9FE] p-3.5 space-y-3"
+                            >
+                              <p className="text-[14px] font-bold text-[#14121d]">
+                                Duplicate as Pending post
+                              </p>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                  <label
+                                    htmlFor={`duplicate-date-${entry.id}`}
+                                    className="block text-[14px] font-bold text-[#14121d]"
+                                  >
+                                    New date
+                                  </label>
+                                  <input
+                                    id={`duplicate-date-${entry.id}`}
+                                    type="date"
+                                    required
+                                    value={duplicateDateDraft}
+                                    onChange={(e) =>
+                                      setDuplicateDateDraft(e.target.value)
+                                    }
+                                    className="w-full h-10 rounded-[10px] border border-[#EAE7F2] bg-white px-3 text-[15px] font-medium text-[#14121d] focus:border-[#7547F5] focus:outline-none"
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label
+                                    htmlFor={`duplicate-time-${entry.id}`}
+                                    className="block text-[14px] font-bold text-[#14121d]"
+                                  >
+                                    Time{" "}
+                                    <span className="font-normal text-[#656077]">
+                                      (optional)
+                                    </span>
+                                  </label>
+                                  <input
+                                    id={`duplicate-time-${entry.id}`}
+                                    type="time"
+                                    value={duplicateTimeDraft}
+                                    onChange={(e) =>
+                                      setDuplicateTimeDraft(e.target.value)
+                                    }
+                                    className="w-full h-10 rounded-[10px] border border-[#EAE7F2] bg-white px-3 text-[15px] font-medium text-[#14121d] focus:border-[#7547F5] focus:outline-none"
+                                  />
+                                </div>
+                              </div>
+
+                              {duplicateError && (
+                                <p className="text-[13px] font-semibold text-[#B93218]">
+                                  {duplicateError}
+                                </p>
+                              )}
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="submit"
+                                  disabled={duplicatingId === entry.id}
+                                  className="h-9 px-3.5 rounded-[10px] bg-[#7547F5] text-white text-[14px] font-bold inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer disabled:opacity-60"
+                                >
+                                  {duplicatingId === entry.id ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" strokeWidth={2.2} />
+                                  )}
+                                  Duplicate Post
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={closeDuplicate}
+                                  className="h-9 px-3 rounded-[10px] border border-[#EAE7F2] bg-white text-[14px] font-bold text-[#656077] hover:text-[#14121d] cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </form>
+                          ) : rescheduleEntryId === entry.id && !entry.isPosted ? (
+                            <form
+                              onSubmit={(e) => void handleSaveReschedule(e, entry)}
+                              className="mt-3 rounded-[14px] border border-[#DDD3FC] bg-[#FAF9FE] p-3.5 space-y-3"
+                            >
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                  <label
+                                    htmlFor={`reschedule-date-${entry.id}`}
+                                    className="block text-[14px] font-bold text-[#14121d]"
+                                  >
+                                    New date
+                                  </label>
+                                  <input
+                                    id={`reschedule-date-${entry.id}`}
+                                    type="date"
+                                    required
+                                    value={rescheduleDateDraft}
+                                    onChange={(e) =>
+                                      setRescheduleDateDraft(e.target.value)
+                                    }
+                                    className="w-full h-10 rounded-[10px] border border-[#EAE7F2] bg-white px-3 text-[15px] font-medium text-[#14121d] focus:border-[#7547F5] focus:outline-none"
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label
+                                    htmlFor={`reschedule-time-${entry.id}`}
+                                    className="block text-[14px] font-bold text-[#14121d]"
+                                  >
+                                    Time{" "}
+                                    <span className="font-normal text-[#656077]">
+                                      (optional)
+                                    </span>
+                                  </label>
+                                  <input
+                                    id={`reschedule-time-${entry.id}`}
+                                    type="time"
+                                    value={rescheduleTimeDraft}
+                                    onChange={(e) =>
+                                      setRescheduleTimeDraft(e.target.value)
+                                    }
+                                    className="w-full h-10 rounded-[10px] border border-[#EAE7F2] bg-white px-3 text-[15px] font-medium text-[#14121d] focus:border-[#7547F5] focus:outline-none"
+                                  />
+                                </div>
+                              </div>
+
+                              {rescheduleError && (
+                                <p className="text-[13px] font-semibold text-[#B93218]">
+                                  {rescheduleError}
+                                </p>
+                              )}
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="submit"
+                                  disabled={reschedulingId === entry.id}
+                                  className="h-9 px-3.5 rounded-[10px] bg-[#7547F5] text-white text-[14px] font-bold inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer disabled:opacity-60"
+                                >
+                                  {reschedulingId === entry.id ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <CalendarClock
+                                      className="w-3.5 h-3.5"
+                                      strokeWidth={2.2}
+                                    />
+                                  )}
+                                  Save Schedule
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={closeReschedule}
+                                  className="h-9 px-3 rounded-[10px] border border-[#EAE7F2] bg-white text-[14px] font-bold text-[#656077] hover:text-[#14121d] cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </form>
                           ) : (
                             <div className="pt-3 flex flex-wrap items-center gap-2">
                               {entry.isPosted ? (
@@ -1070,19 +1454,53 @@ export function ContentCalendarView({
                                   </button>
                                 </>
                               ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => openPostDetails(entry)}
-                                  className="h-9 px-3.5 rounded-[11px] bg-[#B9E85B] text-[#14121d] text-[14px] font-bold inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
-                                >
-                                  <Check className="w-3.5 h-3.5" strokeWidth={2.6} />
-                                  Mark as Posted
-                                </button>
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => openPostDetails(entry)}
+                                    className="h-9 px-3.5 rounded-[11px] bg-[#B9E85B] text-[#14121d] text-[14px] font-bold inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
+                                  >
+                                    <Check className="w-3.5 h-3.5" strokeWidth={2.6} />
+                                    Mark as Posted
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openReschedule(entry)}
+                                    className="h-9 px-3 rounded-[11px] border border-[#DDD3FC] bg-white text-[#5B32D4] text-[14px] font-bold inline-flex items-center gap-1.5 hover:bg-[#F4F0FE] cursor-pointer"
+                                  >
+                                    <CalendarClock
+                                      className="w-3.5 h-3.5"
+                                      strokeWidth={2.2}
+                                    />
+                                    Reschedule
+                                  </button>
+                                </>
                               )}
                             </div>
                           )}
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCaptionCopied(false);
+                              setPreviewEntry(entry);
+                            }}
+                            aria-label="Preview content entry"
+                            title="Preview Content"
+                            className="p-2 rounded-[10px] text-[#656077] hover:text-[#7547F5] hover:bg-[#F4F0FE] transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-4 h-4" strokeWidth={2} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openDuplicate(entry)}
+                            aria-label="Duplicate content entry"
+                            title="Duplicate Post"
+                            className="p-2 rounded-[10px] text-[#656077] hover:text-[#7547F5] hover:bg-[#F4F0FE] transition-colors cursor-pointer"
+                          >
+                            <Copy className="w-4 h-4" strokeWidth={2} />
+                          </button>
                           <button
                             type="button"
                             onClick={() => startEditEntry(entry)}
@@ -1201,6 +1619,149 @@ export function ContentCalendarView({
           )}
         </div>
       </Modal>
+      {/* Preview Content Modal */}
+      <Modal
+        open={Boolean(previewEntry)}
+        onClose={() => setPreviewEntry(null)}
+        title="Content Preview"
+        subtitle={
+          previewEntry
+            ? `${clientNameMap.get(previewEntry.clientId) ?? "Client"}${detectPlatformLabel(previewEntry)
+              ? ` · ${detectPlatformLabel(previewEntry)}`
+              : ""
+            }`
+            : undefined
+        }
+        fullScreenOnMobile
+        borderColor="#DDD3FC"
+        maxWidthClass="max-w-[540px]"
+      >
+        {previewEntry && (() => {
+          const style = CONTENT_TYPE_STYLES[previewEntry.contentType];
+          const platform = detectPlatformLabel(previewEntry);
+          const isOverdue = !previewEntry.isPosted && previewEntry.date < todayIso;
+          const copyText = [previewEntry.idea, previewEntry.description]
+            .filter(Boolean)
+            .join("\n\n");
+
+          const handleCopyCaption = async () => {
+            try {
+              await navigator.clipboard.writeText(copyText);
+              setCaptionCopied(true);
+              setTimeout(() => setCaptionCopied(false), 1800);
+            } catch {
+              // Ignore clipboard failures
+            }
+          };
+
+          return (
+            <div className="space-y-4">
+              {/* Badges: Type, Platform, Status */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className="inline-block rounded-full px-3 py-0.5 text-[14px] font-bold"
+                  style={{ backgroundColor: style.bg, color: style.text }}
+                >
+                  {previewEntry.contentType}
+                </span>
+                {platform && (
+                  <span className="inline-flex items-center rounded-full border border-[#DDD3FC] bg-[#F4F0FE] text-[#5B32D4] px-3 py-0.5 text-[13px] font-bold">
+                    {platform}
+                  </span>
+                )}
+                {previewEntry.isPosted ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#B9E85B] text-[#14121d] px-2.5 py-0.5 text-[13px] font-bold">
+                    <Check className="w-3.5 h-3.5" strokeWidth={2.8} />
+                    Posted
+                  </span>
+                ) : (
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[13px] font-bold ${isOverdue
+                      ? "bg-[#FF684A] text-white"
+                      : "border border-[#FCEBB0] bg-[#FFFBE6] text-[#785700]"
+                      }`}
+                  >
+                    {isOverdue ? "Overdue" : "Pending"}
+                  </span>
+                )}
+              </div>
+
+              {/* Scheduled date & time */}
+              <div className="rounded-[14px] border border-[#EAE7F2] bg-[#FAF9FE] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[15px]">
+                <span className="font-bold text-[#14121d]">
+                  {formatReadableDate(previewEntry.date)}
+                  {previewEntry.scheduledTime ? ` · ${previewEntry.scheduledTime}` : ""}
+                </span>
+                {previewEntry.isPosted && previewEntry.postedAt && (
+                  <span className="font-medium text-[#416607]">
+                    Posted{" "}
+                    {new Date(previewEntry.postedAt).toLocaleString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                )}
+              </div>
+
+              {/* Full Caption & Hashtags */}
+              <div className="rounded-[16px] border border-[#EAE7F2] bg-white p-4 space-y-2">
+                <h4 className="text-[22px] font-bold text-[#14121d] leading-tight">
+                  {previewEntry.idea}
+                </h4>
+                {previewEntry.description ? (
+                  <p className="text-[17px] font-normal text-[#14121d] whitespace-pre-wrap leading-relaxed">
+                    {previewEntry.description}
+                  </p>
+                ) : (
+                  <p className="text-[15px] italic text-[#9892AC]">
+                    No caption added yet.
+                  </p>
+                )}
+              </div>
+
+              {/* Attachments notice */}
+              <div className="rounded-[14px] border border-dashed border-[#EAE7F2] bg-[#FCFBFE] px-4 py-3 text-[14px] font-medium text-[#656077]">
+                No image or video attachments are linked to this post.
+              </div>
+
+              {/* Actions */}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyCaption()}
+                  className="h-10 px-4 rounded-[12px] bg-[#7547F5] text-white text-[15px] font-bold inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
+                >
+                  {captionCopied ? (
+                    <>
+                      <Check className="w-4 h-4" strokeWidth={2.6} />
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" strokeWidth={2.1} />
+                      Copy Caption
+                    </>
+                  )}
+                </button>
+                {previewEntry.postedUrl && (
+                  <a
+                    href={previewEntry.postedUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-10 px-4 rounded-[12px] border-2 border-[#DDD3FC] bg-white text-[#5B32D4] text-[15px] font-bold inline-flex items-center gap-1.5 hover:bg-[#F4F0FE]"
+                  >
+                    <ExternalLink className="w-4 h-4" strokeWidth={2.2} />
+                    View Post
+                  </a>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
+
       {/* AI Extracted Content Review Modal */}
       <CalendarPdfReviewModal
         open={reviewOpen}

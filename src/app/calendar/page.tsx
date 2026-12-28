@@ -11,24 +11,33 @@ function CalendarPageInner() {
   const { state, isHydrated } = useBloom();
   const urlClient = searchParams.get("client") ?? "";
 
-  const [selectedClientId, setSelectedClientId] = useState<string>(urlClient);
+  const [selectedClientId, setSelectedClientId] = useState<string>(
+    urlClient || "all"
+  );
 
   useEffect(() => {
-    if (urlClient && state.clients.some((c) => c.id === urlClient)) {
+    if (urlClient === "all") {
+      setSelectedClientId("all");
+    } else if (urlClient && state.clients.some((c) => c.id === urlClient)) {
       setSelectedClientId(urlClient);
     } else if (
+      selectedClientId !== "all" &&
       state.clients.length > 0 &&
       !state.clients.some((c) => c.id === selectedClientId)
     ) {
-      setSelectedClientId(state.clients[0].id);
+      setSelectedClientId("all");
     }
   }, [urlClient, state.clients, selectedClientId]);
 
   const handleClientChange = (clientId: string) => {
     setSelectedClientId(clientId);
-    router.replace(`/calendar?client=${encodeURIComponent(clientId)}`, {
-      scroll: false,
-    });
+    if (clientId === "all") {
+      router.replace("/calendar", { scroll: false });
+    } else {
+      router.replace(`/calendar?client=${encodeURIComponent(clientId)}`, {
+        scroll: false,
+      });
+    }
   };
 
   return (

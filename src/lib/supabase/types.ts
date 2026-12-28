@@ -8,6 +8,7 @@ export type Json =
 
 export type ContentTypeEnum = "Single Post" | "Carousel" | "Reel";
 export type TaskScopeEnum = "personal" | "client";
+export type TaskPriorityEnum = "high" | "medium" | "low";
 export type FolderColorEnum = "purple" | "yellow" | "orange" | "green" | "pink";
 export type PdfAnnotationTypeEnum =
   | "highlight"
@@ -83,6 +84,7 @@ export interface Database {
           user_id: string;
           client_id: string;
           scheduled_date: string;
+          scheduled_time: string | null;
           content_type: ContentTypeEnum;
           content_idea: string;
           content_description: string;
@@ -97,6 +99,7 @@ export interface Database {
           user_id: string;
           client_id: string;
           scheduled_date: string;
+          scheduled_time?: string | null;
           content_type: ContentTypeEnum;
           content_idea: string;
           content_description?: string;
@@ -111,6 +114,7 @@ export interface Database {
           user_id?: string;
           client_id?: string;
           scheduled_date?: string;
+          scheduled_time?: string | null;
           content_type?: ContentTypeEnum;
           content_idea?: string;
           content_description?: string;
@@ -138,6 +142,8 @@ export interface Database {
           client_id: string | null;
           text: string;
           completed: boolean;
+          due_date: string | null;
+          priority: TaskPriorityEnum;
           created_at: string;
           updated_at: string;
         };
@@ -148,6 +154,8 @@ export interface Database {
           client_id?: string | null;
           text: string;
           completed?: boolean;
+          due_date?: string | null;
+          priority?: TaskPriorityEnum;
           created_at?: string;
           updated_at?: string;
         };
@@ -158,6 +166,8 @@ export interface Database {
           client_id?: string | null;
           text?: string;
           completed?: boolean;
+          due_date?: string | null;
+          priority?: TaskPriorityEnum;
           created_at?: string;
           updated_at?: string;
         };
