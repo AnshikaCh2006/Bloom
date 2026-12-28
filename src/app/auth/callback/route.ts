@@ -11,6 +11,7 @@ import type { Database } from "@/lib/supabase/types";
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
+  const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type");
   const oauthError = searchParams.get("error");
   const oauthErrorCode = searchParams.get("error_code");
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
     return redirectToLogin(oauthError, oauthErrorDescription, oauthErrorCode);
   }
 
-  if (!code) {
+  if (!code && !tokenHash) {
     return redirectToLogin("missing_code");
   }
 
@@ -78,8 +79,31 @@ export async function GET(request: NextRequest) {
   };
 
   try {
+    if (tokenHash && type) {
+      const otpType =
+        type === "recovery" ||
+        type === "signup" ||
+        type === "email" ||
+        type === "magiclink" ||
+        type === "email_change"
+          ? type
+          : "email";
+      const { error: otpError } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: otpType,
+      });
+
+      if (otpError) {
+        return applyCookies(
+          redirectToLogin("oauth_failed", otpError.message)
+        );
+      }
+
+      return applyCookies(NextResponse.redirect(new URL(safeNext, origin)));
+    }
+
     const { data: sessionData, error: exchangeError } =
-      await supabase.auth.exchangeCodeForSession(code);
+      await supabase.auth.exchangeCodeForSession(code as string);
 
     if (exchangeError || !sessionData.user) {
       return applyCookies(

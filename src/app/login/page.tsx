@@ -74,10 +74,14 @@ function GoogleIcon() {
   );
 }
 
+function isUnconfirmedEmailError(message: string): boolean {
+  return message.toLowerCase().includes("email not confirmed");
+}
+
 function formatLoginError(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes("email not confirmed")) {
-    return "This account was previously registered before email confirmation was disabled. Confirm it in Supabase Dashboard → Authentication → Users, then sign in again.";
+    return "Your email address is not verified yet. Send yourself a new verification link below, then sign in again.";
   }
   if (lower.includes("invalid login credentials")) {
     return "Incorrect email address or password. Please try again.";
@@ -95,6 +99,9 @@ function LoginCard() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [resendSuccess, setResendSuccess] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Read URL OAuth error parameters only after mount so SSR HTML and
@@ -110,6 +117,8 @@ function LoginCard() {
     e.preventDefault();
     if (submitting || googleLoading) return;
     setErrorMessage(null);
+    setResendSuccess(null);
+    setNeedsVerification(false);
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
       setErrorMessage("Please enter your email address and password.");
@@ -124,6 +133,9 @@ function LoginCard() {
         password,
       });
       if (error) {
+        if (isUnconfirmedEmailError(error.message)) {
+          setNeedsVerification(true);
+        }
         setErrorMessage(formatLoginError(error.message));
         setSubmitting(false);
         return;
@@ -133,6 +145,35 @@ function LoginCard() {
     } catch {
       setErrorMessage("Unable to sign in right now. Please try again.");
       setSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || resending) return;
+    setErrorMessage(null);
+    setResendSuccess(null);
+    setResending(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: trimmedEmail,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=/`,
+        },
+      });
+      if (error) {
+        setErrorMessage(formatLoginError(error.message));
+        return;
+      }
+      setResendSuccess(
+        `Verification link sent to ${trimmedEmail}. Check your inbox (and spam folder), click the link, then sign in.`
+      );
+    } catch {
+      setErrorMessage("Could not send verification email. Please try again.");
+    } finally {
+      setResending(false);
     }
   };
 
@@ -230,8 +271,29 @@ function LoginCard() {
         </div>
 
         {errorMessage && (
-          <p className="rounded-[12px] border border-[#FFD1C7] bg-[#FFF2EF] px-3.5 py-2.5 text-[16px] font-semibold leading-snug text-[#B93218] break-words">
-            {errorMessage}
+          <div className="space-y-2.5">
+            <p className="rounded-[12px] border border-[#FFD1C7] bg-[#FFF2EF] px-3.5 py-2.5 text-[16px] font-semibold leading-snug text-[#B93218] break-words">
+              {errorMessage}
+            </p>
+            {needsVerification && (
+              <button
+                type="button"
+                onClick={handleResendVerification}
+                disabled={resending || !email.trim()}
+                className="w-full h-10 rounded-[12px] border-2 border-[#DDD3FC] bg-[#F4F0FE] text-[#5B32D4] text-[16px] font-bold inline-flex items-center justify-center gap-2 hover:bg-[#EAE3FD] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {resending && (
+                  <Loader2 className="w-4 h-4 animate-spin" strokeWidth={2.4} />
+                )}
+                {resending ? "Sending link..." : "Resend Verification Email"}
+              </button>
+            )}
+          </div>
+        )}
+
+        {resendSuccess && (
+          <p className="rounded-[12px] border border-[#DCF0B4] bg-[#F6FCEE] px-3.5 py-2.5 text-[16px] font-semibold leading-snug text-[#416607] break-words">
+            {resendSuccess}
           </p>
         )}
 

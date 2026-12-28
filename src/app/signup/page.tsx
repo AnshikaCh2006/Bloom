@@ -40,7 +40,7 @@ function GoogleIcon() {
 function formatAuthError(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes("email not confirmed")) {
-    return "This account was created before instant sign-up was enabled and is still unconfirmed. Confirm the user in Supabase Dashboard → Authentication → Users, or sign up with a different email.";
+    return "Email confirmation is still enabled in your authentication settings. Please sign in after confirming or turn off Confirm email for instant signup.";
   }
   if (lower.includes("already registered") || lower.includes("already exists")) {
     return "An account with this email already exists. Try signing in instead, or use Forgot Password if needed.";
@@ -120,7 +120,20 @@ export default function SignUpPage() {
         return;
       }
 
-      // Otherwise sign in immediately (handles seamless transition with Confirm email OFF)
+      // Detect existing account when Supabase obfuscates duplicate emails (`identities: []`)
+      if (
+        data.user &&
+        Array.isArray(data.user.identities) &&
+        data.user.identities.length === 0
+      ) {
+        setErrorMessage(
+          "An account with this email already exists. Try signing in instead, or use Forgot Password if needed."
+        );
+        setSubmitting(false);
+        return;
+      }
+
+      // Automatically sign in immediately after registration
       const { error: signInError } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,
