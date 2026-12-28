@@ -17,6 +17,9 @@ export interface ContentEntry {
   contentType: ContentType;
   idea: string; // Short heading displayed on the calendar
   description: string; // Multiline text area
+  isPosted: boolean;
+  postedAt: string | null;
+  postedUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }

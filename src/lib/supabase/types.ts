@@ -86,6 +86,9 @@ export interface Database {
           content_type: ContentTypeEnum;
           content_idea: string;
           content_description: string;
+          is_posted: boolean;
+          posted_at: string | null;
+          posted_url: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -97,6 +100,9 @@ export interface Database {
           content_type: ContentTypeEnum;
           content_idea: string;
           content_description?: string;
+          is_posted?: boolean;
+          posted_at?: string | null;
+          posted_url?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -108,6 +114,9 @@ export interface Database {
           content_type?: ContentTypeEnum;
           content_idea?: string;
           content_description?: string;
+          is_posted?: boolean;
+          posted_at?: string | null;
+          posted_url?: string | null;
           created_at?: string;
           updated_at?: string;
         };

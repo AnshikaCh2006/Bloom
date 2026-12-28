@@ -4,13 +4,16 @@ import React, { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
   Download,
+  ExternalLink,
   FileUp,
   Loader2,
   Pencil,
   Plus,
+  RotateCcw,
   Trash2,
 } from "lucide-react";
 import { useBloom } from "@/context/BloomContext";
@@ -51,6 +54,7 @@ export function ContentCalendarView({
     state,
     addContentEntry,
     updateContentEntry,
+    toggleContentPosted,
     deleteContentEntry,
     uploadCalendarPdf,
     uploadFile,
@@ -61,6 +65,12 @@ export function ContentCalendarView({
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth()); // 0-11
   const [activeDate, setActiveDate] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"all" | "posted" | "pending">("all");
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [postDetailsEntryId, setPostDetailsEntryId] = useState<string | null>(null);
+  const [postUrlDraft, setPostUrlDraft] = useState("");
+  const [postDateTimeDraft, setPostDateTimeDraft] = useState("");
+  const [postDetailsError, setPostDetailsError] = useState<string | null>(null);
   const [pdfMessage, setPdfMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -121,12 +131,81 @@ export function ContentCalendarView({
     const map = new Map<string, ContentEntry[]>();
     for (const entry of state.contentEntries) {
       if (entry.clientId !== effectiveClientId) continue;
+      if (statusFilter === "posted" && !entry.isPosted) continue;
+      if (statusFilter === "pending" && entry.isPosted) continue;
       const list = map.get(entry.date) ?? [];
       list.push(entry);
       map.set(entry.date, list);
     }
     return map;
-  }, [state.contentEntries, effectiveClientId]);
+  }, [state.contentEntries, effectiveClientId, statusFilter]);
+
+  const toLocalDateTimeInput = (iso: string | null): string => {
+    const dt = iso ? new Date(iso) : new Date();
+    if (Number.isNaN(dt.getTime())) return "";
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+  };
+
+  const openPostDetails = (entry: ContentEntry) => {
+    setPostDetailsError(null);
+    setPostDetailsEntryId(entry.id);
+    setPostUrlDraft(entry.postedUrl ?? "");
+    setPostDateTimeDraft(toLocalDateTimeInput(entry.postedAt));
+  };
+
+  const closePostDetails = () => {
+    setPostDetailsEntryId(null);
+    setPostUrlDraft("");
+    setPostDateTimeDraft("");
+    setPostDetailsError(null);
+  };
+
+  const handleSavePostDetails = async (e: React.FormEvent, entry: ContentEntry) => {
+    e.preventDefault();
+    if (togglingId) return;
+    setPostDetailsError(null);
+
+    const trimmedUrl = postUrlDraft.trim();
+    if (trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)) {
+      setPostDetailsError("Post URL must start with http:// or https://");
+      return;
+    }
+
+    let isoPostedAt: string | null = new Date().toISOString();
+    if (postDateTimeDraft) {
+      const parsed = new Date(postDateTimeDraft);
+      if (Number.isNaN(parsed.getTime())) {
+        setPostDetailsError("Please enter a valid posting date and time.");
+        return;
+      }
+      isoPostedAt = parsed.toISOString();
+    }
+
+    setTogglingId(entry.id);
+    try {
+      await toggleContentPosted(entry.id, true, {
+        postedAt: isoPostedAt,
+        postedUrl: trimmedUrl || null,
+      });
+      closePostDetails();
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const handleUndoPosted = async (entry: ContentEntry) => {
+    if (togglingId) return;
+    setTogglingId(entry.id);
+    try {
+      await toggleContentPosted(entry.id, false);
+      if (postDetailsEntryId === entry.id) {
+        closePostDetails();
+      }
+    } finally {
+      setTogglingId(null);
+    }
+  };
 
   const clientEntriesForMonth = useMemo(() => {
     const prefix = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-`;
@@ -137,6 +216,17 @@ export function ContentCalendarView({
 
   const activeDateEntries = activeDate ? entriesByDate.get(activeDate) ?? [] : [];
   const todayIso = formatDateISO(today);
+
+  const monthStats = useMemo(() => {
+    const total = clientEntriesForMonth.length;
+    const published = clientEntriesForMonth.filter((e) => e.isPosted).length;
+    const pending = total - published;
+    const overdue = clientEntriesForMonth.filter(
+      (e) => !e.isPosted && e.date < todayIso
+    ).length;
+    const completionPct = total > 0 ? Math.round((published / total) * 100) : 0;
+    return { total, published, pending, overdue, completionPct };
+  }, [clientEntriesForMonth, todayIso]);
 
   const goPrevMonth = () => {
     if (viewMonth === 0) {
@@ -530,7 +620,56 @@ export function ContentCalendarView({
         </div>
       </div>
 
-      {/* Color Legend (subtle single line) */}
+      {/* Minimal Posting Progress Summary */}
+      <div className="rounded-[18px] border-2 border-[#EAE7F2] bg-white px-4 py-3 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[16px]">
+          <span className="inline-flex items-baseline gap-1.5">
+            <strong className="text-[22px] font-extrabold text-[#14121d] leading-none">
+              {monthStats.total}
+            </strong>
+            <span className="font-medium text-[#656077]">Scheduled</span>
+          </span>
+
+          <span className="inline-flex items-baseline gap-1.5">
+            <strong className="text-[22px] font-extrabold text-[#416607] leading-none">
+              {monthStats.published}
+            </strong>
+            <span className="font-medium text-[#656077]">Published</span>
+          </span>
+
+          <span className="inline-flex items-baseline gap-1.5">
+            <strong className="text-[22px] font-extrabold text-[#9A6F00] leading-none">
+              {monthStats.pending}
+            </strong>
+            <span className="font-medium text-[#656077]">Pending</span>
+          </span>
+
+          <span className="inline-flex items-baseline gap-1.5">
+            <strong
+              className={`text-[22px] font-extrabold leading-none ${
+                monthStats.overdue > 0 ? "text-[#D13F20]" : "text-[#656077]"
+              }`}
+            >
+              {monthStats.overdue}
+            </strong>
+            <span className="font-medium text-[#656077]">Overdue</span>
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3 min-w-[200px] lg:w-[240px]">
+          <div className="flex-1 h-2 rounded-full bg-[#EFEAFA] overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#7547F5] transition-all duration-300"
+              style={{ width: `${monthStats.completionPct}%` }}
+            />
+          </div>
+          <span className="text-[18px] font-extrabold text-[#7547F5] min-w-[44px] text-right leading-none">
+            {monthStats.completionPct}%
+          </span>
+        </div>
+      </div>
+
+      {/* Color Legend + Status Filter (All / Posted / Pending) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4 text-[16px] font-medium text-[#656077]">
           {CONTENT_TYPES.map((type) => (
@@ -542,6 +681,40 @@ export function ContentCalendarView({
               {type}
             </span>
           ))}
+        </div>
+
+        <div
+          role="group"
+          aria-label="Filter content by posting status"
+          className="inline-flex items-center gap-1 rounded-[12px] border-2 border-[#EAE7F2] bg-white p-1"
+        >
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "posted", label: "Posted" },
+              { id: "pending", label: "Pending" },
+            ] as const
+          ).map((opt) => {
+            const active = statusFilter === opt.id;
+            const activeClass =
+              opt.id === "posted"
+                ? "bg-[#B9E85B] text-[#14121d]"
+                : opt.id === "pending"
+                  ? "bg-[#FFD84D] text-[#14121d]"
+                  : "bg-[#7547F5] text-white";
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setStatusFilter(opt.id)}
+                className={`h-8 px-3 rounded-[8px] text-[15px] font-bold transition-colors cursor-pointer ${
+                  active ? activeClass : "text-[#656077] hover:text-[#14121d]"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -647,14 +820,17 @@ export function ContentCalendarView({
                     return (
                       <div
                         key={entry.id}
-                        className="w-full rounded-[8px] px-2 py-0.5 text-[14px] font-bold leading-snug truncate"
+                        className="w-full rounded-[8px] px-2 py-0.5 text-[14px] font-bold leading-snug flex items-center gap-1"
                         style={{
                           backgroundColor: style.bg,
                           color: style.text,
                         }}
-                        title={`${entry.contentType}: ${entry.idea}`}
+                        title={`${entry.contentType} (${entry.isPosted ? "Posted" : "Pending"}): ${entry.idea}`}
                       >
-                        {entry.idea}
+                        {entry.isPosted && (
+                          <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={3} />
+                        )}
+                        <span className="truncate">{entry.idea}</span>
                       </div>
                     );
                   })}
@@ -729,16 +905,44 @@ export function ContentCalendarView({
                       style={{ borderColor: style.bg }}
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <span
-                            className="inline-block rounded-full px-3 py-0.5 text-[14px] font-bold"
-                            style={{
-                              backgroundColor: style.bg,
-                              color: style.text,
-                            }}
-                          >
-                            {entry.contentType}
-                          </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className="inline-block rounded-full px-3 py-0.5 text-[14px] font-bold"
+                              style={{
+                                backgroundColor: style.bg,
+                                color: style.text,
+                              }}
+                            >
+                              {entry.contentType}
+                            </span>
+
+                            {entry.isPosted ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#B9E85B] text-[#14121d] px-2.5 py-0.5 text-[13px] font-bold">
+                                <Check className="w-3.5 h-3.5" strokeWidth={2.8} />
+                                Posted
+                                {entry.postedAt && (
+                                  <span className="font-semibold opacity-80">
+                                    ·{" "}
+                                    {new Date(entry.postedAt).toLocaleString(
+                                      "en-US",
+                                      {
+                                        month: "short",
+                                        day: "numeric",
+                                        hour: "numeric",
+                                        minute: "2-digit",
+                                      }
+                                    )}
+                                  </span>
+                                )}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center rounded-full border border-[#FCEBB0] bg-[#FFFBE6] text-[#785700] px-2.5 py-0.5 text-[13px] font-bold">
+                                Pending
+                              </span>
+                            )}
+                          </div>
+
                           <h4 className="text-[22px] font-bold text-[#14121d] mt-2 leading-tight">
                             {entry.idea}
                           </h4>
@@ -746,6 +950,136 @@ export function ContentCalendarView({
                             <p className="text-[17px] font-normal text-[#656077] mt-1 whitespace-pre-wrap leading-snug">
                               {entry.description}
                             </p>
+                          )}
+
+                          {postDetailsEntryId === entry.id ? (
+                            <form
+                              onSubmit={(e) => void handleSavePostDetails(e, entry)}
+                              className="mt-3 rounded-[14px] border border-[#EAE7F2] bg-[#FAF9FE] p-3.5 space-y-3"
+                            >
+                              <div className="space-y-1">
+                                <label
+                                  htmlFor={`posted-url-${entry.id}`}
+                                  className="block text-[14px] font-bold text-[#14121d]"
+                                >
+                                  Published post URL{" "}
+                                  <span className="font-normal text-[#656077]">
+                                    (optional)
+                                  </span>
+                                </label>
+                                <input
+                                  id={`posted-url-${entry.id}`}
+                                  type="url"
+                                  value={postUrlDraft}
+                                  onChange={(e) => setPostUrlDraft(e.target.value)}
+                                  placeholder="https://instagram.com/p/..."
+                                  className="w-full h-10 rounded-[10px] border border-[#EAE7F2] bg-white px-3 text-[15px] font-medium text-[#14121d] placeholder:text-[#9892AC] focus:border-[#7547F5] focus:outline-none"
+                                />
+                              </div>
+
+                              <div className="space-y-1">
+                                <label
+                                  htmlFor={`posted-at-${entry.id}`}
+                                  className="block text-[14px] font-bold text-[#14121d]"
+                                >
+                                  Actual posting date & time{" "}
+                                  <span className="font-normal text-[#656077]">
+                                    (optional)
+                                  </span>
+                                </label>
+                                <input
+                                  id={`posted-at-${entry.id}`}
+                                  type="datetime-local"
+                                  value={postDateTimeDraft}
+                                  onChange={(e) =>
+                                    setPostDateTimeDraft(e.target.value)
+                                  }
+                                  className="w-full h-10 rounded-[10px] border border-[#EAE7F2] bg-white px-3 text-[15px] font-medium text-[#14121d] focus:border-[#7547F5] focus:outline-none"
+                                />
+                              </div>
+
+                              {postDetailsError && (
+                                <p className="text-[13px] font-semibold text-[#B93218]">
+                                  {postDetailsError}
+                                </p>
+                              )}
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="submit"
+                                  disabled={togglingId === entry.id}
+                                  className="h-9 px-3.5 rounded-[10px] bg-[#B9E85B] text-[#14121d] text-[14px] font-bold inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer disabled:opacity-60"
+                                >
+                                  {togglingId === entry.id ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Check className="w-3.5 h-3.5" strokeWidth={2.6} />
+                                  )}
+                                  {entry.isPosted ? "Save Details" : "Confirm Posted"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={closePostDetails}
+                                  className="h-9 px-3 rounded-[10px] border border-[#EAE7F2] bg-white text-[14px] font-bold text-[#656077] hover:text-[#14121d] cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <div className="pt-3 flex flex-wrap items-center gap-2">
+                              {entry.isPosted ? (
+                                <>
+                                  {entry.postedUrl && (
+                                    <a
+                                      href={entry.postedUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="h-9 px-3.5 rounded-[11px] bg-[#7547F5] text-white text-[14px] font-bold inline-flex items-center gap-1.5 hover:opacity-90"
+                                    >
+                                      <ExternalLink
+                                        className="w-3.5 h-3.5"
+                                        strokeWidth={2.3}
+                                      />
+                                      View Post
+                                    </a>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => openPostDetails(entry)}
+                                    className="h-9 px-3 rounded-[11px] border border-[#EAE7F2] bg-white text-[14px] font-bold text-[#14121d] hover:bg-[#F9F7FF] inline-flex items-center gap-1.5 cursor-pointer"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" strokeWidth={2} />
+                                    {entry.postedUrl ? "Edit Link" : "Add Link / Time"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleUndoPosted(entry)}
+                                    disabled={togglingId === entry.id}
+                                    className="h-9 px-3 rounded-[11px] border border-[#EAE7F2] bg-white text-[14px] font-bold text-[#656077] hover:text-[#14121d] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                                  >
+                                    {togglingId === entry.id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <RotateCcw
+                                        className="w-3.5 h-3.5"
+                                        strokeWidth={2.2}
+                                      />
+                                    )}
+                                    Undo Posted
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => openPostDetails(entry)}
+                                  className="h-9 px-3.5 rounded-[11px] bg-[#B9E85B] text-[#14121d] text-[14px] font-bold inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
+                                >
+                                  <Check className="w-3.5 h-3.5" strokeWidth={2.6} />
+                                  Mark as Posted
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
                         <div className="flex items-center gap-1 shrink-0">

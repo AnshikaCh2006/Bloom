@@ -98,8 +98,22 @@ interface BloomContextValue {
   updateContentEntry: (
     id: string,
     updates: Partial<
-      Pick<ContentEntry, "contentType" | "idea" | "description" | "date">
+      Pick<
+        ContentEntry,
+        | "contentType"
+        | "idea"
+        | "description"
+        | "date"
+        | "isPosted"
+        | "postedAt"
+        | "postedUrl"
+      >
     >
+  ) => Promise<void>;
+  toggleContentPosted: (
+    id: string,
+    isPosted: boolean,
+    details?: { postedAt?: string | null; postedUrl?: string | null }
   ) => Promise<void>;
   deleteContentEntry: (id: string) => Promise<void>;
 
@@ -211,7 +225,7 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
         supabase
           .from("content_entries")
           .select(
-            "id, client_id, scheduled_date, content_type, content_idea, content_description, created_at, updated_at"
+            "id, client_id, scheduled_date, content_type, content_idea, content_description, is_posted, posted_at, posted_url, created_at, updated_at"
           )
           .order("scheduled_date", { ascending: true }),
         supabase
@@ -324,6 +338,9 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
           contentType: e.content_type,
           idea: e.content_idea,
           description: e.content_description,
+          isPosted: Boolean(e.is_posted),
+          postedAt: e.posted_at ?? null,
+          postedUrl: e.posted_url ?? null,
           createdAt: e.created_at,
           updatedAt: e.updated_at,
         })),
@@ -706,7 +723,7 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
           content_description: entry.description.trim(),
         })
         .select(
-          "id, client_id, scheduled_date, content_type, content_idea, content_description, created_at, updated_at"
+          "id, client_id, scheduled_date, content_type, content_idea, content_description, is_posted, posted_at, posted_url, created_at, updated_at"
         )
         .single();
 
@@ -722,6 +739,9 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
         contentType: data.content_type,
         idea: data.content_idea,
         description: data.content_description,
+        isPosted: Boolean(data.is_posted),
+        postedAt: data.posted_at ?? null,
+        postedUrl: data.posted_url ?? null,
         createdAt: data.created_at,
         updatedAt: data.updated_at,
       };
@@ -739,7 +759,16 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
     async (
       id: string,
       updates: Partial<
-        Pick<ContentEntry, "contentType" | "idea" | "description" | "date">
+        Pick<
+          ContentEntry,
+          | "contentType"
+          | "idea"
+          | "description"
+          | "date"
+          | "isPosted"
+          | "postedAt"
+          | "postedUrl"
+        >
       >
     ) => {
       if (!supabase) return;
@@ -748,6 +777,9 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
         content_idea?: string;
         content_description?: string;
         scheduled_date?: string;
+        is_posted?: boolean;
+        posted_at?: string | null;
+        posted_url?: string | null;
       } = {};
       if (updates.contentType !== undefined)
         payload.content_type = updates.contentType;
@@ -756,13 +788,17 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
       if (updates.description !== undefined)
         payload.content_description = updates.description.trim();
       if (updates.date !== undefined) payload.scheduled_date = updates.date;
+      if (updates.isPosted !== undefined) payload.is_posted = updates.isPosted;
+      if (updates.postedAt !== undefined) payload.posted_at = updates.postedAt;
+      if (updates.postedUrl !== undefined)
+        payload.posted_url = updates.postedUrl?.trim() || null;
 
       const { data, error } = await supabase
         .from("content_entries")
         .update(payload)
         .eq("id", id)
         .select(
-          "id, client_id, scheduled_date, content_type, content_idea, content_description, created_at, updated_at"
+          "id, client_id, scheduled_date, content_type, content_idea, content_description, is_posted, posted_at, posted_url, created_at, updated_at"
         )
         .single();
 
@@ -782,6 +818,9 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
                 contentType: data.content_type,
                 idea: data.content_idea,
                 description: data.content_description,
+                isPosted: Boolean(data.is_posted),
+                postedAt: data.posted_at ?? null,
+                postedUrl: data.posted_url ?? null,
                 createdAt: data.created_at,
                 updatedAt: data.updated_at,
               }
@@ -790,6 +829,23 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
       }));
     },
     [supabase]
+  );
+
+  const toggleContentPosted = useCallback(
+    async (
+      id: string,
+      isPosted: boolean,
+      details?: { postedAt?: string | null; postedUrl?: string | null }
+    ) => {
+      await updateContentEntry(id, {
+        isPosted,
+        postedAt: isPosted
+          ? details?.postedAt || new Date().toISOString()
+          : null,
+        postedUrl: isPosted ? details?.postedUrl?.trim() || null : null,
+      });
+    },
+    [updateContentEntry]
   );
 
   const deleteContentEntry = useCallback(
@@ -1318,6 +1374,7 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
       deleteClient,
       addContentEntry,
       updateContentEntry,
+      toggleContentPosted,
       deleteContentEntry,
       uploadCalendarPdf,
       addTask,
@@ -1347,6 +1404,7 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
       deleteClient,
       addContentEntry,
       updateContentEntry,
+      toggleContentPosted,
       deleteContentEntry,
       uploadCalendarPdf,
       addTask,
