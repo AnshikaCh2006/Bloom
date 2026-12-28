@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { BloomLogo } from "./BloomLogo";
+import { AccountSwitcherMenu } from "./AccountSwitcherMenu";
 import { useBloom } from "@/context/BloomContext";
 
 const DESKTOP_NAV_ITEMS = [
@@ -157,8 +158,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        {/* Bottom Settings Link */}
-        <div className="shrink-0 p-3 border-t border-[#EAE7F2]">
+        {/* Bottom Profile Switcher & Settings Link */}
+        <div className="shrink-0 p-3 border-t border-[#EAE7F2] space-y-1.5">
+          <AccountSwitcherMenu variant="sidebar" collapsed={collapsed} />
           <Link
             href={SETTINGS_ITEM.href}
             aria-label={SETTINGS_ITEM.label}

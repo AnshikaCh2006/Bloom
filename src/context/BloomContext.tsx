@@ -23,6 +23,15 @@ import {
 } from "@/types/bloom";
 import { POP_COLOR_KEYS } from "@/lib/constants";
 import { createClient as createSupabaseClient } from "@/lib/supabase/client";
+import {
+  clearAccountLocalCaches,
+  clearAllSavedAccounts,
+  getSavedAccounts,
+  removeSavedAccount,
+  switchToSavedAccount,
+  syncCurrentSessionToVault,
+  type SavedAccount,
+} from "@/lib/auth/multiAccount";
 
 const DEFAULT_STATE: BloomState = {
   profile: {
@@ -77,8 +86,15 @@ interface BloomContextValue {
   refreshData: () => Promise<void>;
 
   // Profile / Auth
+  savedAccounts: SavedAccount[];
   updateProfileName: (name: string) => Promise<void>;
   signOut: () => Promise<void>;
+  signOutAllAccounts: () => Promise<void>;
+  switchAccount: (
+    userId: string
+  ) => Promise<{ ok: boolean; expired?: boolean; error?: string }>;
+  removeAccount: (userId: string) => Promise<void>;
+  addAnotherAccount: () => Promise<void>;
 
   // Clients
   addClient: (name: string, logoFile?: File | null) => Promise<Client | null>;
@@ -180,6 +196,7 @@ const BloomContext = createContext<BloomContextValue | null>(null);
 export function BloomProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [state, setState] = useState<BloomState>(DEFAULT_STATE);
+  const [savedAccounts, setSavedAccounts] = useState<SavedAccount[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
 
@@ -317,21 +334,28 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
         setSyncError(null);
       }
 
+      const resolvedProfile = {
+        id: user.id,
+        name:
+          profileRes.data?.full_name ??
+          (user.user_metadata?.full_name as string | undefined) ??
+          (user.user_metadata?.name as string | undefined) ??
+          "",
+        email: profileRes.data?.email ?? user.email ?? "",
+        avatarUrl:
+          profileRes.data?.avatar_url ??
+          (user.user_metadata?.avatar_url as string | undefined) ??
+          null,
+        isSignedIn: true,
+      };
+
+      void syncCurrentSessionToVault(supabase, {
+        name: resolvedProfile.name,
+        avatarUrl: resolvedProfile.avatarUrl,
+      }).then((nextAccounts) => setSavedAccounts(nextAccounts));
+
       setState({
-        profile: {
-          id: user.id,
-          name:
-            profileRes.data?.full_name ??
-            (user.user_metadata?.full_name as string | undefined) ??
-            (user.user_metadata?.name as string | undefined) ??
-            "",
-          email: profileRes.data?.email ?? user.email ?? "",
-          avatarUrl:
-            profileRes.data?.avatar_url ??
-            (user.user_metadata?.avatar_url as string | undefined) ??
-            null,
-          isSignedIn: true,
-        },
+        profile: resolvedProfile,
         clients: (clientsRes.data ?? []).map((c) => ({
           id: c.id,
           name: c.name,
@@ -409,6 +433,11 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
     loadAllData();
   }, [pathname, loadAllData]);
 
+  // Load saved accounts list on client mount (avoid SSR mismatch)
+  useEffect(() => {
+    setSavedAccounts(getSavedAccounts());
+  }, []);
+
   // Listen for auth state changes (persistent session refresh / sign-out)
   useEffect(() => {
     if (!supabase) return;
@@ -418,7 +447,14 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
       if (event === "SIGNED_OUT") {
         setState(DEFAULT_STATE);
       } else if (event === "SIGNED_IN") {
+        void syncCurrentSessionToVault(supabase).then((next) =>
+          setSavedAccounts(next)
+        );
         loadAllData();
+      } else if (event === "TOKEN_REFRESHED") {
+        void syncCurrentSessionToVault(supabase).then((next) =>
+          setSavedAccounts(next)
+        );
       }
     });
     return () => {
@@ -453,11 +489,20 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
         ...prev,
         profile: { ...prev.profile, name: cleanName },
       }));
+      const updated = await syncCurrentSessionToVault(supabase, {
+        name: cleanName,
+      });
+      setSavedAccounts(updated);
     },
     [supabase, requireUserId]
   );
 
   const signOut = useCallback(async () => {
+    const activeUserId = state.profile.id;
+    if (activeUserId) {
+      setSavedAccounts(removeSavedAccount(activeUserId));
+    }
+    clearAccountLocalCaches();
     if (supabase) {
       await supabase.auth.signOut();
     }
@@ -465,7 +510,89 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== "undefined") {
       window.location.href = "/login";
     }
+  }, [supabase, state.profile.id]);
+
+  const signOutAllAccounts = useCallback(async () => {
+    clearAllSavedAccounts();
+    setSavedAccounts([]);
+    clearAccountLocalCaches();
+    if (supabase) {
+      await supabase.auth.signOut({ scope: "global" });
+    }
+    setState(DEFAULT_STATE);
+    if (typeof window !== "undefined") {
+      window.location.href = "/login";
+    }
   }, [supabase]);
+
+  const switchAccount = useCallback(
+    async (
+      targetUserId: string
+    ): Promise<{ ok: boolean; expired?: boolean; error?: string }> => {
+      if (!supabase) {
+        return { ok: false, error: "Authentication client unavailable." };
+      }
+      if (targetUserId === state.profile.id) {
+        return { ok: true };
+      }
+
+      const result = await switchToSavedAccount(supabase, targetUserId);
+      setSavedAccounts(getSavedAccounts());
+
+      if (!result.ok) {
+        if (result.expired && typeof window !== "undefined") {
+          const emailParam = result.email
+            ? `&email=${encodeURIComponent(result.email)}`
+            : "";
+          window.location.href = `/login?addAccount=1&reauth=1${emailParam}`;
+        }
+        return {
+          ok: false,
+          expired: result.expired,
+          error: result.error,
+        };
+      }
+
+      // Reset all in-memory state and reload so every route/view starts isolated
+      setState(DEFAULT_STATE);
+      if (typeof window !== "undefined") {
+        window.location.href = "/";
+      }
+      return { ok: true };
+    },
+    [supabase, state.profile.id]
+  );
+
+  const removeAccount = useCallback(
+    async (targetUserId: string) => {
+      const next = removeSavedAccount(targetUserId);
+      setSavedAccounts(next);
+      if (targetUserId === state.profile.id) {
+        clearAccountLocalCaches();
+        if (supabase) {
+          await supabase.auth.signOut();
+        }
+        setState(DEFAULT_STATE);
+        if (typeof window !== "undefined") {
+          window.location.href = "/login";
+        }
+      }
+    },
+    [supabase, state.profile.id]
+  );
+
+  const addAnotherAccount = useCallback(async () => {
+    if (supabase) {
+      const next = await syncCurrentSessionToVault(supabase, {
+        name: state.profile.name,
+        avatarUrl: state.profile.avatarUrl,
+      });
+      setSavedAccounts(next);
+    }
+    if (typeof window !== "undefined") {
+      window.location.href = "/login?addAccount=1";
+    }
+  }, [supabase, state.profile.name, state.profile.avatarUrl]);
 
   const addClient = useCallback(
     async (name: string, logoFile?: File | null): Promise<Client | null> => {
@@ -1424,8 +1551,13 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
       syncError,
       clearSyncError,
       refreshData: loadAllData,
+      savedAccounts,
       updateProfileName,
       signOut,
+      signOutAllAccounts,
+      switchAccount,
+      removeAccount,
+      addAnotherAccount,
       addClient,
       updateClient,
       deleteClient,
@@ -1454,8 +1586,13 @@ export function BloomProvider({ children }: { children: React.ReactNode }) {
       syncError,
       clearSyncError,
       loadAllData,
+      savedAccounts,
       updateProfileName,
       signOut,
+      signOutAllAccounts,
+      switchAccount,
+      removeAccount,
+      addAnotherAccount,
       addClient,
       updateClient,
       deleteClient,

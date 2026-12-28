@@ -80,16 +80,22 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Authenticated users visiting /login or /signup -> redirect to Dashboard
+  // Authenticated users visiting /login or /signup -> redirect to Dashboard,
+  // unless explicitly adding another account or reauthenticating an expired one.
   if (pathname === "/login" || pathname === "/signup") {
-    const dashboardUrl = request.nextUrl.clone();
-    dashboardUrl.pathname = "/";
-    dashboardUrl.search = "";
-    const redirectResponse = NextResponse.redirect(dashboardUrl);
-    supabaseResponse.cookies.getAll().forEach((cookie) => {
-      redirectResponse.cookies.set(cookie);
-    });
-    return redirectResponse;
+    const allowAuthPage =
+      request.nextUrl.searchParams.get("addAccount") === "1" ||
+      request.nextUrl.searchParams.get("reauth") === "1";
+    if (!allowAuthPage) {
+      const dashboardUrl = request.nextUrl.clone();
+      dashboardUrl.pathname = "/";
+      dashboardUrl.search = "";
+      const redirectResponse = NextResponse.redirect(dashboardUrl);
+      supabaseResponse.cookies.getAll().forEach((cookie) => {
+        redirectResponse.cookies.set(cookie);
+      });
+      return redirectResponse;
+    }
   }
 
   return supabaseResponse;

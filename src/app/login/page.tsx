@@ -2,11 +2,14 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { BloomLogo } from "@/components/BloomLogo";
 import { createClient } from "@/lib/supabase/client";
 import { startGoogleOAuth } from "@/lib/capacitor/nativeAuth";
+import {
+  clearAccountLocalCaches,
+  syncCurrentSessionToVault,
+} from "@/lib/auth/multiAccount";
 
 const ERROR_MESSAGES: Record<string, string> = {
   access_denied: "Google sign-in was cancelled or denied. Please try again.",
@@ -93,7 +96,6 @@ function formatLoginError(message: string): string {
 }
 
 function LoginCard() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -103,10 +105,23 @@ function LoginCard() {
   const [needsVerification, setNeedsVerification] = useState(false);
   const [resendSuccess, setResendSuccess] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isAddAccount, setIsAddAccount] = useState(false);
+  const [isReauth, setIsReauth] = useState(false);
 
   // Read URL OAuth error parameters only after mount so SSR HTML and
   // the initial client render are always 100% identical (no hydration mismatch).
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("addAccount") === "1") {
+      setIsAddAccount(true);
+    }
+    if (params.get("reauth") === "1") {
+      setIsReauth(true);
+    }
+    const prefillEmail = params.get("email");
+    if (prefillEmail) {
+      setEmail(prefillEmail);
+    }
     const resolved = resolveOAuthErrorFromSearch(window.location.search);
     if (resolved) {
       setErrorMessage(resolved);
@@ -140,8 +155,10 @@ function LoginCard() {
         setSubmitting(false);
         return;
       }
-      router.push("/");
-      router.refresh();
+      await syncCurrentSessionToVault(supabase);
+      clearAccountLocalCaches();
+      window.location.href = "/";
+      return;
     } catch {
       setErrorMessage("Unable to sign in right now. Please try again.");
       setSubmitting(false);
@@ -210,6 +227,15 @@ function LoginCard() {
       </div>
 
       <form onSubmit={handleEmailSignIn} className="space-y-4">
+        {isReauth ? (
+          <div className="rounded-[12px] border border-[#FFC7BA] bg-[#FFF8F6] px-3.5 py-2.5 text-[15px] font-semibold text-[#9F2912]">
+            Your saved session expired. Please sign in again to continue.
+          </div>
+        ) : isAddAccount ? (
+          <div className="rounded-[12px] border border-[#DDD3FC] bg-[#F4F0FE] px-3.5 py-2.5 text-[15px] font-semibold text-[#4B27B5]">
+            Add another account. Your previous account remains saved on this device.
+          </div>
+        ) : null}
         <div className="space-y-1.5">
           <label
             htmlFor="login-email"
