@@ -42,45 +42,21 @@ const CalendarPdfReviewModal = dynamic(
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 type StatusFilter = "all" | "posted" | "pending" | "overdue";
-type PlatformFilter =
-  | "all"
-  | "instagram"
-  | "facebook"
-  | "linkedin"
-  | "youtube"
-  | "x"
-  | "tiktok"
-  | "pinterest";
-
-const PLATFORM_OPTIONS: Array<{ value: PlatformFilter; label: string }> = [
-  { value: "all", label: "All Platforms" },
-  { value: "instagram", label: "Instagram" },
-  { value: "facebook", label: "Facebook" },
-  { value: "linkedin", label: "LinkedIn" },
-  { value: "youtube", label: "YouTube" },
-  { value: "x", label: "X / Twitter" },
-  { value: "tiktok", label: "TikTok" },
-  { value: "pinterest", label: "Pinterest" },
-];
-
-function entryMatchesPlatform(entry: ContentEntry, platform: PlatformFilter): boolean {
-  if (platform === "all") return true;
-  const hay = `${entry.idea} ${entry.description} ${entry.postedUrl ?? ""}`.toLowerCase();
-  if (platform === "instagram") {
-    return (
+const PLATFORM_LABELS: Array<{ label: string; match: (entry: ContentEntry, hay: string) => boolean }> = [
+  {
+    label: "Instagram",
+    match: (entry, hay) =>
       /\b(instagram|insta|ig|reel|reels|carousel)\b/.test(hay) ||
       entry.contentType === "Reel" ||
-      entry.contentType === "Carousel"
-    );
-  }
-  if (platform === "facebook") return /\b(facebook|fb)\b/.test(hay);
-  if (platform === "linkedin") return /\b(linkedin|linked in)\b/.test(hay);
-  if (platform === "youtube") return /\b(youtube|yt|shorts?)\b/.test(hay);
-  if (platform === "x") return /\b(twitter|x\.com|tweet|threads?)\b/.test(hay);
-  if (platform === "tiktok") return /\b(tiktok|tik tok)\b/.test(hay);
-  if (platform === "pinterest") return /\b(pinterest|pin)\b/.test(hay);
-  return true;
-}
+      entry.contentType === "Carousel",
+  },
+  { label: "Facebook", match: (_entry, hay) => /\b(facebook|fb)\b/.test(hay) },
+  { label: "LinkedIn", match: (_entry, hay) => /\b(linkedin|linked in)\b/.test(hay) },
+  { label: "YouTube", match: (_entry, hay) => /\b(youtube|yt|shorts?)\b/.test(hay) },
+  { label: "X / Twitter", match: (_entry, hay) => /\b(twitter|x\.com|tweet|threads?)\b/.test(hay) },
+  { label: "TikTok", match: (_entry, hay) => /\b(tiktok|tik tok)\b/.test(hay) },
+  { label: "Pinterest", match: (_entry, hay) => /\b(pinterest|pin)\b/.test(hay) },
+];
 
 interface ContentCalendarViewProps {
   /** If lockedClientId is passed (e.g. inside Client Workspace), hide client dropdown */
@@ -91,9 +67,9 @@ interface ContentCalendarViewProps {
 }
 
 function detectPlatformLabel(entry: ContentEntry): string | null {
-  for (const opt of PLATFORM_OPTIONS) {
-    if (opt.value === "all") continue;
-    if (entryMatchesPlatform(entry, opt.value)) return opt.label;
+  const hay = `${entry.idea} ${entry.description} ${entry.postedUrl ?? ""}`.toLowerCase();
+  for (const platform of PLATFORM_LABELS) {
+    if (platform.match(entry, hay)) return platform.label;
   }
   return null;
 }
@@ -119,7 +95,6 @@ export function ContentCalendarView({
   const [viewMonth, setViewMonth] = useState(today.getMonth()); // 0-11
   const [activeDate, setActiveDate] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [platformFilter, setPlatformFilter] = useState<PlatformFilter>("all");
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [postDetailsEntryId, setPostDetailsEntryId] = useState<string | null>(null);
   const [postUrlDraft, setPostUrlDraft] = useState("");
@@ -179,22 +154,19 @@ export function ContentCalendarView({
   const matchesActiveFilters = useMemo(() => {
     return (entry: ContentEntry) => {
       if (!isAllClients && entry.clientId !== effectiveClientId) return false;
-      if (!entryMatchesPlatform(entry, platformFilter)) return false;
       if (statusFilter === "posted" && !entry.isPosted) return false;
       if (statusFilter === "pending" && entry.isPosted) return false;
       if (statusFilter === "overdue" && (entry.isPosted || entry.date >= todayIso))
         return false;
       return true;
     };
-  }, [isAllClients, effectiveClientId, platformFilter, statusFilter, todayIso]);
+  }, [isAllClients, effectiveClientId, statusFilter, todayIso]);
 
   const hasActiveFilters =
-    platformFilter !== "all" ||
     statusFilter !== "all" ||
     (!lockedClientId && selectedClientId !== "all");
 
   const handleClearFilters = () => {
-    setPlatformFilter("all");
     setStatusFilter("all");
     if (!lockedClientId && onClientChange) {
       onClientChange("all");
@@ -854,7 +826,7 @@ export function ContentCalendarView({
         </div>
       </div>
 
-      {/* Color Legend + Compact Filters (Platform, Status, Clear Filters) */}
+      {/* Color Legend + Compact Status Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-4 text-[16px] font-medium text-[#656077]">
           {CONTENT_TYPES.map((type) => (
@@ -869,20 +841,6 @@ export function ContentCalendarView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Platform Filter */}
-          <select
-            value={platformFilter}
-            onChange={(e) => setPlatformFilter(e.target.value as PlatformFilter)}
-            aria-label="Filter by platform"
-            className="h-10 rounded-[12px] border-2 border-[#EAE7F2] bg-white px-3 text-[15px] font-bold text-[#14121d] focus:border-[#7547F5] focus:outline-none cursor-pointer"
-          >
-            {PLATFORM_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-
           {/* Status Filter: All / Posted / Pending / Overdue */}
           <div
             role="group"
